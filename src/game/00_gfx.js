@@ -23,6 +23,19 @@ const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, s
 const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(fxaa);   // after OutputPass; only when MSAA is off
 {
   const rp = composer.passes[0], scrub = composer.passes[1], rpRender = rp.render.bind(rp), scrubRender = scrub.render.bind(scrub);
+  // Fold the ringside grade into the existing finite-value check. Work
+  // in scene-linear light, before ACES, leaving UI, text and alpha intact.
+  const stock=scrub.material.fragmentShader;
+  const grade=stock.replace('gl_FragColor = bad ?', `
+    vec2 edge=(vUv-vec2(0.5,0.51))*2.0;
+    float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
+    float lit=smoothstep(0.025,0.56,l);
+    vec3 grade=mix(vec3(.87,.975,1.12),vec3(1.055,1.018,.956),lit);
+    c.rgb=max(vec3(0.),mix(vec3(l),c.rgb,1.065))*grade;
+    c.rgb*=1.055-.36*smoothstep(.16,1.67,dot(edge,edge));
+    c.rgb+=vec3(.00085,.0015,.0029)*(1.-lit);
+    gl_FragColor = bad ?`);
+  scrub.material.fragmentShader=grade;
   rp.render = (r, wb, rb, dt, mask) => rpRender(r, wb, sceneRT, dt, mask);
   rp.setSize = (w, h) => sceneRT.setSize(w, h);
   scrub.render = (r, wb, rb, dt, mask) => scrubRender(r, wb, sceneRT, dt, mask);
@@ -41,7 +54,12 @@ const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(
 
 function applyGfx(level) {
   if (!GFX_PRESET[level]) level = 'high';
-  const P = GFX_PRESET[level]; GFX.level = level;
+  // Mobile auto: spend the saved second scene draw and the five-level
+  // bloom on the fighters, the front row and a clean silhouette. Explicit
+  // presets are left intact so a player can compare on the same hardware.
+  const phone=lowEnd && GFX.set==='auto' && level==='medium';
+  const P = phone ? {...GFX_PRESET.medium, msaa:0, bloom:false, shadow:0, tpr:1.5, crowd:.68} : GFX_PRESET[level];
+  GFX.mobileFilm=phone; GFX.level = level;
   GFX.h = P.h; GFX.tpr = P.tpr; GFX.simSkip = P.simSkip; GFX.particles = P.particles; GFX.crowd = P.crowd; GFX.aoScale = P.aoScale;
   if (gtao) { gtao.enabled = P.ao > 0; if (P.ao > 0) { gtao.updateGtaoMaterial({ samples: P.ao }); gtao.updatePdMaterial({ samples: P.ao }); } }
   bloom.enabled = P.bloom;
@@ -131,6 +149,6 @@ function perfTick(rawDt) {
   m.anim = m.phys = m.fx = m.misc = m.render = 0; P.frames = 0; P.dt = 0; P.max = 0; P.calls = 0; P.tris = 0; P.t0 = now;
 }
 function renderFrame() { if (GLX.lost) return;   // R-26: no GL calls into a lost context (GLX: 11_arena_loop.js, handlers: 14_screens.js)
-  const t = performance.now(); renderer.info.reset(); composer.render(); socSnap(); thStep(); PERF.m.render += performance.now() - t; }
+  const t = performance.now(); renderer.info.reset(); BELL_CONTACT(); composer.render(); socSnap(); thStep(); PERF.m.render += performance.now() - t; }
 window.addEventListener('keydown', e => { if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) perfToggle(); } });
 window.addEventListener('touchstart', e => { if (e.touches.length === 3) perfToggle(); }, { passive: true });

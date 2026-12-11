@@ -251,13 +251,18 @@ float gRim = 0.0;
 vec4 wounds() {
   float bl = 0.0, ct = 0.0, dry = 0.0, sw = 0.0;
   vec3 bn = normalize( vBN );
+  // Sample the local footprint before per-fragment rejection (undefined derivatives on tilers).
+  float aaCut = clamp(length(fwidth(vBP)) * (.25/uU), .00015, .0015);
   for ( int i = 0; i < 8; i++ ) {
     vec4 P = uWP[i]; if ( P.w < -1e3 ) continue;
     float age = max( uFT - P.w, 0.0 ); vec4 D = uWD[i], N = uWN[i], Tg = uWT[i];
     vec3 v = ( vBP - P.xyz ) / uU; float dn = dot( v, N.xyz ); vec3 vt = v - N.xyz * dn;
-    float df = smoothstep( 0.032, 0.014, abs( dn ) ) * smoothstep( -0.35, 0.1, dot( bn, N.xyz ) );
+    // Skip distant fragments before the expensive turbulence terms. At most
+    // 96 mm of run plus a 16 mm halo. Squared bound also covers the rim.
+    if (dot(v,v) > .0144 || abs(dn) >= .032) continue;
+    float df = (1.0 - smoothstep(0.014, 0.032, abs(dn))) * smoothstep( -0.35, 0.1, dot( bn, N.xyz ) );
     if ( df <= 0.0 ) continue;
-    vec3 fl = D.xyz - N.xyz * dot( D.xyz, N.xyz ); float fll = length( fl ); vec3 fd = fll > 1e-3 ? fl / fll : normalize( cross( N.xyz, vec3( 1.0, 0.0, 0.0 ) ) );
+    vec3 fl = D.xyz - N.xyz * dot( D.xyz, N.xyz ); float fll = length( fl ); vec3 fd = fll > 1e-3 ? fl / fll : normalize( cross( N.xyz, abs(N.x)<0.95 ? vec3(1.,0.,0.) : vec3(0.,1.,0.) ) );
     vec3 sd = cross( fd, N.xyz );
     float al = dot( vt, fd ), lat = dot( vt, sd ), sev = N.w, L = D.w * mix( 0.25, 1.0, clamp( fll * 2.0, 0.0, 1.0 ) );
     float wig = 0.0016 * sin( al * 170.0 + P.w * 7.0 ) + 0.0009 * sin( al * 430.0 + P.w * 3.0 );
@@ -281,10 +286,12 @@ vec4 wounds() {
     float th = max( max( bead, pool ), s1 * ( 1.0 - clamp( abs( lat - wig ) / w, 0.0, 1.0 ) ) * ( 1.0 - 0.55 * ru ) ) * df;
     gThick = max( gThick, th ); gH = max( gH, th * ( 0.0003 + 0.0005 * sev ) * ( 1.0 - 0.7 * dr ) );
     if ( Tg.w > 0.0 ) {
-      float c1 = dot( vt, Tg.xyz ), cn = abs( dot( vt, cross( Tg.xyz, N.xyz ) ) ) + 0.0002 * sin( c1 * 900.0 );
-      float open = smoothstep( 0.0, 0.12, age ) * ( 0.0012 + 0.0013 * sev ) * ( 1.0 - 0.6 * smoothstep( Tg.w * 0.2, Tg.w * 0.5, abs( c1 ) ) );
+      float c1 = dot( vt, Tg.xyz );
+      float bend = .00053 * sin(c1*380.0 + P.y*1.5) + .00029 * sin(c1*887.0 + P.x);
+      float cn = abs(dot(vt, cross(Tg.xyz,N.xyz)) - bend);
+      float open = 0.00002 + smoothstep( 0.0, 0.12, age ) * ( 0.0012 + 0.0013 * sev ) * ( 1.0 - 0.6 * smoothstep( Tg.w * 0.2, Tg.w * 0.5, abs( c1 ) ) );
       float alongC = smoothstep( Tg.w * 0.5, Tg.w * 0.5 - 0.002, abs( c1 ) ) * df;
-      ct = max( ct, smoothstep( open, open * 0.25, cn ) * alongC );
+      ct = max(ct, (1.0 - smoothstep(open * .28,open + aaCut,cn)) * alongC * smoothstep(0.,.09,age));
       gRim = max( gRim, smoothstep( open * 3.2, open * 1.2, cn ) * smoothstep( open * 0.6, open * 1.1, cn ) * alongC );   // the split skin's swollen, raw lips either side of the gap
       sw = max( sw, smoothstep( 0.016, 0.0, length( vt ) ) * df * 0.8 );
     }

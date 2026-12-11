@@ -6,6 +6,9 @@ def rep(s, a, b, cnt=None):
     assert a in s, a[:70]
     return s.replace(a, b) if cnt is None else s.replace(a, b, cnt)
 arena = ln(154, 183)
+# Keep line numbers in the shared boxer reference stable. Draw the mat into
+# the source canvas before upload; its texture budget remains 1024 square.
+arena = rep(arena, "g.arc(w / 2, h / 2, 210, 0, 7); g.stroke();", "g.arc(w / 2, h / 2, 210, 0, 7); g.stroke(); bellMat(g,w,h);")
 arena = rep(arena, "new THREE.CylinderGeometry(0.02, 0.02, len, 10)", "new THREE.CylinderGeometry(0.02, 0.02, len, 10, 48)")
 arena = rep(arena, "  for (const [a, b] of [[[-H, -H], [H, -H]], [[H, -H], [H, H]], [[H, H], [-H, H]], [[-H, H], [-H, -H]]]) for (let r = 0; r < 3; r++) {", "  [[[-H, -H], [H, -H]], [[H, -H], [H, H]], [[H, H], [-H, H]], [[-H, H], [-H, -H]]].forEach(([a, b], side) => { for (let r = 0; r < 3; r++) {")
 arena = rep(arena, "new V3(b[0] - a[0], 0, b[1] - a[1]).normalize()); scene.add(m);\n  }", "new V3(b[0] - a[0], 0, b[1] - a[1]).normalize()); scene.add(m);\n    ROPES.push({ side, n: new V3(-(a[0] + b[0]) / 2, 0, -(a[1] + b[1]) / 2).normalize(), aL: new V3(a[0], 0.55 + r * 0.38, a[1]), bL: new V3(b[0], 0.55 + r * 0.38, b[1]), a: new V3(), b: new V3(), m, base: m.geometry.attributes.position.array.slice(), cur: new V3(), vel: new V3(), s: 0.5, hit: null, live: 0 });\n  } });")

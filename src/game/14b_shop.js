@@ -5,7 +5,7 @@
    (shopOpen). Free things (price 0) are in the list as «базовое», career rewards are shown locked with the fight they come from.
    R-21: every card has a 128×128 picture of the thing on the man (thStep, below) and the marks «новое» (available, not yet seen in the
    shop: PROF.seen) and «хватает» (not owned, the cash covers the price). */
-const SHOP = { cat: 'top', pick: null, sel: null, snap: null };
+const SHOP = { sort: 'bell', cat: 'top', pick: null, sel: null, snap: null };
 const SHOP_CATS = [...WCATS, 'hands'];
 const SHOP_HANDS = { yaw: 0.85, zoom: 0.82 };   // the gloves with the man still in his cap: not as close as the creator's VIEW_HANDS
 const shopCur = cat => cat === 'hands' ? (LOOK.hands || 'wraps') : wearGet(LOOK, cat).id;
@@ -40,7 +40,9 @@ function shopRender() {
   [...none, ...wearSort(all.filter(i => i.id !== 'none'), SHOP.sort, SHOP.fresh)].forEach((it, i) => {
     const own = it.free || itemOwned(it.id), b = document.createElement('button'); b.type = 'button'; b.className = 'shc' + (own ? ' own' : it.reward ? ' lock' : '');
     b.setAttribute('aria-pressed', String(it.id === cur));
-    const th = document.createElement('i'), k = thKey(cat, it.id), u = TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
+    // Render new garment photos at build time. A phone opening a fresh profile
+    // no longer needs to dress and draw 33 extra off-screen fighters.
+    const th = document.createElement('i'), k = thKey(cat, it.id), u = it.v === 4 ? 'assets/bell-cards/'+it.id+'.webp' : TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
     if (SHOP.fresh && SHOP.fresh.has(it.id)) { const n = document.createElement('em'); n.className = 'nw'; n.textContent = 'новое'; b.append(n); }
     if (it.brand) { const im = document.createElement('img'); im.src = brandIcon(it.brand); im.alt = ''; b.append(im); }
     const t = document.createElement('b'); t.textContent = it.label; b.append(t);
@@ -62,6 +64,10 @@ function shopRender() {
   buy.disabled = own || !!(it && it.reward) || left > 0;
   buy.textContent = !it ? 'Без вещи' : own ? (it.price ? 'Уже есть' : 'Базовое') : it.reward ? 'Награда за карьеру' : left > 0 ? 'Не хватает ' + cash(left) : 'Купить · ' + cash(it.price);
   $('o-snote').textContent = !it ? 'снять вещь — бесплатно' : it.reward && !own ? `откроется после ${it.reward}-й победы в карьере (сейчас ${careerWins()})` : own ? 'надето на бойце — выйди из магазина, чтобы оставить' : 'примерка: купи, чтобы оставить';
+  if(it?.v===4 && !own){
+    const ch=STORY.chapters.findIndex(c=>c.gift===it.id);
+    if(ch>=0) $('o-snote').textContent='Можно получить бесплатно: пройди главу '+(ch+1)+' в «Истории».';
+  }
 }
 function shopBuy() {
   const cat = SHOP.cat, id = shopCur(cat), it = ITEMS[id]; if (!it || itemOwned(id) || it.reward || PROF.cash < it.price) return;
@@ -131,7 +137,7 @@ function thSave() {   // only the keys of today's items and man: old pictures go
 function thOpen() { thLoad(); TH.q = []; TH.wait = 1; }   // the frame that builds the screen draws no picture
 function thQueue(cat) {   // the shown category first, then the others (they are ready by the time the player gets there)
   const q = [], had = new Set();
-  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
+  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { if (it.v === 4) continue; const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
   TH.q = q;
 }
 const _thT = new V3(), _thD = new V3(), _thB = new V3(), _thC = new THREE.Color();

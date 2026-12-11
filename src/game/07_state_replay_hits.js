@@ -83,7 +83,11 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
   if (win) G.wins++; else G.losses++;
   let t = '', pts = 0;
   if (G.mode === 'story') { const ch = storyCh();   // issue 51: a story chapter — clear it, the purse is in purse(), the outro comes after the replay
-    if (win) { storyClear(); pts = ch.pts ?? 2; t = `глава «${ch.title}» пройдена`; }
+    G.storyWin = win;
+    if (win) {
+      const first = storyDone() <= G.story;
+      if (ch.gift && ITEMS[ch.gift] && !itemOwned(ch.gift)) { PROF.own[ch.gift] = 1; G.storyGift = ch.gift; }
+      storyClear(); pts = first ? (ch.pts ?? 2) : 0; t = `глава «${ch.title}» пройдена`; }
     else t = `глава «${ch.title}» не пройдена — попробуй ещё`;
   } else if (G.mode === 'career') {
     if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }

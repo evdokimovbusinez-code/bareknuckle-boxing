@@ -48,7 +48,7 @@ const FX = (() => {
   const P = new Float32Array(N * 3), Vl = new Float32Array(N * 3), life = new Float32Array(N), size = new Float32Array(N), kind = new Uint8Array(N); let head = 0;
   const m = new M4(), zero = new M4().makeScale(0, 0, 0);
   for (let i = 0; i < N; i++) { mesh.setMatrixAt(i, zero); smesh.setMatrixAt(i, zero); }
-  const slot = (i, k) => { if (life[i] > 0 && kind[i] !== k) (kind[i] ? mesh : smesh).setMatrixAt(i, zero); kind[i] = k; };   // a slot taken over by the other kind: clear it there
+  const slot = (i, k) => { kind[i] = k; };   // a slot taken over by the other kind: clear it there
   const DN = 240, dgeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
   const dmesh = new THREE.InstancedMesh(dgeo, new THREE.MeshStandardMaterial({ color: '#4d0408', roughness: 0.42, envMapIntensity: 0.4, transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), DN);
   dmesh.frustumCulled = false; dmesh.receiveShadow = true; dmesh.matrixAutoUpdate = false; dmesh.visible = false; ARENA.add(dmesh); let dh = 0, live = 0;
@@ -73,7 +73,7 @@ const FX = (() => {
   function decal(x, z, r) {
     p3.set(x, 0, z); ARENA.worldToLocal(p3); if (LOC.bound.kind === 'circle' ? Math.hypot(p3.x, p3.z) > LOC.wall.r - 0.05 : Math.abs(p3.x) > 2.75 || Math.abs(p3.z) > 2.75) return;   // only on the fighting floor
     q.setFromAxisAngle(up, rr() * 6.28); s3.set(r * (2.2 + rr() * 3), 1, r * (1.6 + rr() * 2.4)); p3.y = 0.003 + (dh % DN) * 2e-5;
-    dmesh.setMatrixAt(dh % DN, m.compose(p3, q, s3)); dh++; dmesh.instanceMatrix.needsUpdate = true; dmesh.visible = true;
+    dmesh.setMatrixAt(dh % DN, m.compose(p3, q, s3)); dh++; dmesh.count=Math.min(DN,dh); dmesh.instanceMatrix.needsUpdate = true; dmesh.visible = true;
   }
   function emit(pos, dir, sp, spread, k, sz, jit = 0.05) {
     const i = head++ % N, j = 3 * i; slot(i, k);
@@ -97,15 +97,29 @@ const FX = (() => {
       if (!live) return; live = 0; let lb = 0, ls = 0;   // nothing in the air: no loop, no buffer upload, no draw call
       for (let i = 0; i < N; i++) {
         if (life[i] <= 0) continue; const j = 3 * i, M = kind[i] ? mesh : smesh;
-        if (dt > 0) { Vl[j + 1] -= 9.81 * dt; const d = 1 - 0.8 * dt; Vl[j] *= d; Vl[j + 2] *= d; P[j] += Vl[j] * dt; P[j + 1] += Vl[j + 1] * dt; P[j + 2] += Vl[j + 2] * dt; life[i] -= dt; }
-        if (P[j + 1] < 0.006 || life[i] <= 0) { if (kind[i] && P[j + 1] < 0.02) decal(P[j], P[j + 2], size[i]); life[i] = 0; M.setMatrixAt(i, zero); continue; }
+        if (dt > 0) {
+          // Integrate only to first ground contact: floor stains no longer overshoot
+          // in slow frames. A lighter spray decelerates more than a heavy drop.
+          const vy=Vl[j+1], h0=Math.max(0,P[j+1]-.006);
+          const hit=h0+vy*dt-4.905*dt*dt<=0;
+          const h=hit?clamp((vy+Math.sqrt(vy*vy+19.62*h0))/9.81,0,dt):dt;
+          const drag=kind[i]?.76:1.38, decay=Math.exp(-drag*h), travel=(1-decay)/drag;
+          P[j]+=Vl[j]*travel; P[j+2]+=Vl[j+2]*travel; Vl[j]*=decay; Vl[j+2]*=decay;
+          P[j+1]=hit?.005:P[j+1]+(vy-4.905*h)*h; Vl[j+1]-=9.81*h; life[i]-=dt;
+        }
+        if (P[j + 1] < 0.006 || life[i] <= 0) { if (kind[i] && P[j + 1] < 0.02) decal(P[j], P[j + 2], size[i]); life[i] = 0; continue; }
         // drops are drawn stretched along their motion (what the eye sees of a fast droplet), round once they slow down
         // (sweat ≤ ×3: thin long streaks of a clear drop read as scratches, not water)
         const s = size[i] * 0.5, vx = Vl[j], vy = Vl[j + 1], vz = Vl[j + 2], sp = Math.hypot(vx, vy, vz), k = Math.min(1 + sp * 0.006 / s, kind[i] ? 5 : 3);
         if (sp > 1e-3) q.setFromUnitVectors(up, s3.set(vx / sp, vy / sp, vz / sp)); else q.identity();
-        M.setMatrixAt(i, m.compose(p3.set(P[j], P[j + 1], P[j + 2]), q, s3.set(s, s * k, s))); live = 1; if (kind[i]) lb = 1; else ls = 1;
+        M.setMatrixAt(kind[i] ? lb++ : ls++, m.compose(p3.set(P[j], P[j + 1], P[j + 2]), q, s3.set(s, s * k, s))); live = 1;
       }
-      mesh.instanceMatrix.needsUpdate = true; smesh.instanceMatrix.needsUpdate = true; mesh.visible = !!lb; smesh.visible = !!ls;
+      // Compact live particles per material instead of submitting 380 spheres
+      // of each kind, including dead slots, for a single drop.
+      mesh.count = lb; smesh.count = ls;
+      if(lb)mesh.instanceMatrix.needsUpdate=true;
+      if(ls)smesh.instanceMatrix.needsUpdate=true;
+      mesh.visible = !!lb; smesh.visible = !!ls;
     },
     // R-04: the contact flash (resolveHit / followHit, the replay, the P2P guest); drawn on top, nudged 8 cm towards the camera
     flash(pos, dir, power, blocked) {

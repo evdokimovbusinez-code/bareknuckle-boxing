@@ -135,7 +135,23 @@ class Flesh {
   wound(kind, at, sev, tan, len) {
     if (this.wounds.length >= 8) return null;
     const w = { kind, p: at.p.clone(), n: at.n.clone(), d: this.down(new V3()), t0: this.t, sev, L: 0, Lmax: kind === 'nose' ? 0.035 + 0.05 * sev : 0.012 + 0.05 * sev, tan: tan || new V3(1, 0, 0), len: len || 0, drip: 0 };
+    // Keep the skin seam and wet flow as separate clocks. Reopening a cut
+    // no longer erases the existing streak or makes a healed line pop shut.
+    w.wetAt=this.t; w.targetLen=w.len; w.strikes=1;
     this.wounds.push(w); return w;
+  }
+  reopen(w, power, tangent) {
+    const x=clamp(power,.12,1.5);
+    w.sev=Math.min(1,w.sev+.22*x); w.strikes++;
+    w.wetAt=this.t; w.drip=Math.min(w.drip,.15);
+    w.Lmax=Math.min(.096,Math.max(w.L,w.Lmax)+.009*x);
+    if(w.kind==='cut'){
+      w.targetLen=Math.min(.039,w.targetLen+.0035*x);
+      if(tangent && tangent.lengthSq()>.01){
+        const t=tangent.clone().addScaledVector(w.n,-tangent.dot(w.n));
+        if(t.dot(w.tan)<0)t.negate(); w.tan.lerp(t.normalize(),.13).normalize();
+      }
+    }
   }
   down(out) { this.b2w(this.hi, this.M); this.Mi.copy(this.M).invert(); return out.set(0, -1, 0).transformDirection(this.Mi); }
   world(w, out) { return out.copy(w.p).applyMatrix4(this.M); }
@@ -174,16 +190,20 @@ class Flesh {
     // cuts open over bone: brows and cheekbones
     if (l.z > 0 && l.y > -0.035) {
       const near = this.wounds.find(x => x.kind === 'cut' && x.p.distanceTo(at.p) < 0.02 * this.U);
-      if (near) { near.sev = Math.min(1, near.sev + 0.25 * w); near.L *= 0.5; res.spray.push(near); }
+      if (near && !sparOn()) { this.reopen(near,w,db); res.spray.push(near); }
       else if (rr() < (0.05 + 0.25 * hurt * w + (P.type === 'hook' || P.type === 'over' ? 0.08 : 0)) * (pvp('blood') ? 3.5 : 1) * (knux ? KNUX.cut : 1)) {   // «Кровавая бойня»: cuts ×3.5; a knux punch (issue 52): ×KNUX.cut more often
         const tan = _f1.crossVectors(at.n, this.up).normalize().clone();
+        if(tan.lengthSq()<.01)tan.crossVectors(at.n,this.lat).normalize();
+        const slide=db.clone().addScaledVector(at.n,-at.n.dot(db));
+        if(slide.dot(tan)<0)slide.negate();
+        tan.addScaledVector(slide,.61).normalize();
         const c = sparOn() ? null : this.wound('cut', at, 0.35 + 0.4 * rr() * w, tan, 0.012 + 0.012 * rr()); if (c) { res.spray.push(c); res.cut = true; res.brow = l.y > 0.005; }   // the headgear's padding: no cuts in sparring
       }
     }
     // the nose: straights and overhands to the middle of the face
     if (l.z > 0 && l.y < 0.01 && l.y > -0.09 && Math.abs(l.x) < 0.06 && P.type !== 'upper') {
       const nose = this.wounds.filter(x => x.kind === 'nose');
-      if (nose.length) { for (const x of nose) { x.sev = Math.min(1, x.sev + 0.2 * w); res.spray.push(x); } }
+      if (nose.length) { for (const x of nose) { this.reopen(x,w); res.spray.push(x); } }
       else if (rr() < (0.15 + 0.6 * hurt * w) * (pvp('blood') ? 2.5 : 1)) { for (const ns of this.nose.nostrils) { const x = this.wound('nose', ns, 0.25 + 0.3 * w); if (x) res.spray.push(x); } res.nose = true; }
       if (nose.length && nose[0].sev > 0.7 && w > 0.9 && this.u.uNB.value.w === 0 && rr() < 0.5) {   // the nose breaks: it sits crooked from now on
         const t = this.nose.tip, side = _f1.crossVectors(db, this.up).normalize(); this.u.uNB.value.set(t.x, t.y, t.z, 1); this.u.uNBD.value.set(side.x, side.y, side.z, 0); res.broke = true;
@@ -206,12 +226,14 @@ class Flesh {
     // swelling builds for a while after the blow (the haematoma keeps filling)
     if (dt > 0) for (let i = 0; i < 2; i++) if (this.eyeSwell[i] > 0) this.u.uEyeSw.value.setComponent(i, Math.min(1, this.u.uEyeSw.value.getComponent(i) + (this.eyeSwell[i] * 1.15 - this.u.uEyeSw.value.getComponent(i)) * dt * 0.25));
     if (!this.wounds.length) return;
-    const down = this.down(_f1), a = 1 - Math.exp(-dt * 0.9), broke = u.uNB.value.w > 0 ? INJ.noseBleed : 1;
+    const down = this.down(this.flowDown || (this.flowDown=new V3())), a = 1 - Math.exp(-dt * 0.9), broke = u.uNB.value.w > 0 ? INJ.noseBleed : 1;
     this.wounds.forEach((w, i) => {
+      const wetAge=Math.max(0,this.t-(w.wetAt ?? w.t0));
+      if (dt>0 && w.targetLen>w.len) w.len+=(w.targetLen-w.len)*(1-Math.exp(-dt*16));
       w.d.lerp(down, a).normalize(); const kb = w.kind === 'nose' ? broke : 1;   // issue 88: a broken nose runs and drips faster
-      if (dt > 0) w.L = Math.min(w.Lmax, w.L + dt * (0.004 + 0.022 * w.sev) * kb * (w.kind === 'cut' && this.t - w.t0 < 0.15 ? 0 : 1));
+      if (dt > 0) w.L = Math.min(w.Lmax, w.L + dt * (0.004 + 0.022 * w.sev) * kb * (0.18+0.82*Math.exp(-wetAge*.21)) * (w.kind === 'cut' && this.t - w.t0 < 0.15 ? 0 : 1));
       // a drop gathers at the end of the rivulet and falls
-      if (dt > 0 && w.L > w.Lmax * 0.92 && (w.drip -= dt) < 0) {
+      if (dt > 0 && wetAge < 22 && w.L > w.Lmax * 0.88 && (w.drip -= dt) < 0) {
         w.drip = (0.5 + rr() * 2.5 / (0.3 + w.sev)) / kb;
         const fl = _f2.copy(w.d).addScaledVector(w.n, -w.d.dot(w.n)); if (fl.lengthSq() > 0.04) { fl.normalize(); FX.drop(_f3.copy(w.p).addScaledVector(fl, w.L * this.U).applyMatrix4(this.M), _f2.copy(this.vel).multiplyScalar(0.5), 0.1, 0.0025 + 0.002 * w.sev); }
         // standing up, what drips off the chin lands on the chest and runs down it
@@ -223,7 +245,7 @@ class Flesh {
           this.b2w(this.hi, this.M);
         }
       }
-      u.uWP.value[i].set(w.p.x, w.p.y, w.p.z, w.t0); u.uWD.value[i].set(w.d.x, w.d.y, w.d.z, w.L); u.uWN.value[i].set(w.n.x, w.n.y, w.n.z, w.sev); u.uWT.value[i].set(w.tan.x, w.tan.y, w.tan.z, w.len);
+      u.uWP.value[i].set(w.p.x, w.p.y, w.p.z, w.t0); u.uWD.value[i].set(w.d.x, w.d.y, w.d.z, w.L); u.uWN.value[i].set(w.n.x, w.n.y, w.n.z, w.sev * (.59+.41*Math.exp(-wetAge*.075))); u.uWT.value[i].set(w.tan.x, w.tan.y, w.tan.z, w.len);
     });
   }
 }

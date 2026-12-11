@@ -122,9 +122,17 @@ function fistMin(F) {
 /* punch envelope of each arm and the leg drive, once per pose(): w = the punch clip's weight (rises in 0.08 s, fades 0.24 s after the
    release), times how far the clip is from its start to the impact */
 function formPunch(F, o) {
+  o.coil=0; o.load=0;
   o.L = 0; o.R = 0; o.yaw = 0; o.fwd = 0; o.heel = 0; o.pitch = 0; o.any = 0; o.lift = 0;
   if (!FORM.on) return o;
   for (const n of PN) { const w = F.w[n]; if (!(w > 0.001)) continue; const P = PUNCH[n], a = F.act[n]; o[P.arm] += w; o.any += w;
+    // Each clip loads a different amount of weight, releases it by the
+    // original clip contact marker, then settles. Preserve exact hit windows.
+    const phase=clamp((a.time-P.start)/Math.max(.01,P.impact-P.start),0,1);
+    const preload=w*sstep(0,.37,phase)*(1-sstep(.37,.92,phase));
+    const depth=P.type==='upper'?.026:P.type==='hook'?.015:n==='jab'?.004:.012;
+    o.load-=depth*preload;
+    o.coil+=(P.arm==='L'?1:-1)*preload*(P.type==='hook'?.062:.034);
     const e = w * sstep(P.start, P.impact, a.time), D = FORM.P[n]; o.lift += e * (FORM.lift[n] || 0); if (!D) continue;
     o.yaw += e * D[0] * FORM.pk; o.fwd += e * D[1] * FORM.pk; o.heel += e * D[2]; o.pitch += e * D[3]; }
   o.any = Math.min(1, o.any); return o;
@@ -146,12 +154,19 @@ function chestPitch(F) {
 const _fcQ2 = new Quat();
 /* the stance rhythm at G.t: [hip dip (≤ 0), hip shift along z, trunk yaw]; 0 in a punch, a dodge, a daze, out of the fight */
 function formRhythm(F, dz, o) {
-  o.y = 0; o.z = 0; o.yaw = 0;
+  o.y = 0; o.z = 0; o.yaw = 0; o.breath = 0; o.survey = 0;
   if (!FORM.on) return o;
   const k = (1 - FORM.tiredK * (1 - clamp(F.stamina / 100, 0, 1))) * (1 - Math.min(1, dz)) * (F.dodge ? 0 : 1) * (G.state === 'replay' ? 0 : 1);
   if (k <= 0) return o;
-  const t = G.t * FORM.hz * 2 * Math.PI + (F.ph || 0) * 3;
-  o.y = -FORM.bob * k * (0.5 - 0.5 * Math.cos(t)); o.z = FORM.sway * k * Math.sin(t / 2); o.yaw = FORM.yaw * k * Math.sin(t / 2 + 0.6);
+  const fatigue=1-clamp(F.stamina/100,0,1), shift=F.ph || 0;
+  const t=G.t*FORM.hz*2*Math.PI+shift*3+.19*Math.sin(G.t*2.7+shift);
+  const breath=Math.sin(G.t*3.54+shift)+.26*Math.sin(G.t*7.08+shift);
+  const rest=1-clamp(_fmP.any,0,1);
+  o.breath=.022*breath*(1+.6*fatigue)*rest*k;
+  o.survey=.016*Math.sin(.49*t+.32)*rest*k;
+  const rock=k*(.12+.88*rest);
+  o.y=-FORM.bob*rock*(.5-.5*Math.cos(t))*(1+.27*Math.sin(.5*t));
+  o.z=FORM.sway*rock*Math.sin(t/2); o.yaw=FORM.yaw*rock*Math.sin(t/2+.6);
   return o;
 }
 const _fmP = {}, _fmR = {}, _fmS = new V3(), _fmA = new V3(), _fmM = new THREE.Matrix4(), _fmQ = new Quat();
