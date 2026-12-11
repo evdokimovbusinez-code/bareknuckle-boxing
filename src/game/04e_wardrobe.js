@@ -218,7 +218,7 @@ function glassGeo(F, v) {
   // where the eyes are, in the head frame
   let ex = 3.15, ey = 0.9; const eb = F.bones.CC_Base_L_Eye, er = F.bones.CC_Base_R_Eye;
   if (eb && er) { p.setFromMatrixPosition(eb.matrixWorld).applyMatrix4(F.headFrameInv).multiplyScalar(100); t1.setFromMatrixPosition(er.matrixWorld).applyMatrix4(F.headFrameInv).multiplyScalar(100); ex = clamp(Math.abs(p.x - t1.x) / 2, 2.6, 3.8); ey = clamp((p.y + t1.y) / 2, -1, 3); }
-  const dn = new V3(0, ey, 9).normalize(), z0 = hr(dn) * dn.z + 0.55, w = sp ? 2.45 : 2.75, h = sp ? 1.85 : 2.15, n = sp ? 2.6 : 3.2, cx = Math.max(ex, w + 0.75), cy = ey - 0.25;
+  const dn = new V3(0, ey, 9).normalize(), z0 = hr(dn) * dn.z + 0.55, [w,h,n] = v.lensShape || (sp ? [2.45,1.85,2.6] : [2.75,2.15,3.2]), cx = Math.max(ex, w + 0.75), cy = ey - 0.25;
   const se = (c, k) => Math.sign(c) * Math.pow(Math.abs(c), 2 / k), wrap = x => z0 - 0.022 * x * x;
   const tube = (cf, r, nu, ref, rz) => { cf(0.37, p); const c = p.clone(); return gridGeo((u, q, o) => { cf(u, o); cf(u + 0.004, t1); cf(u - 0.004, t2); t1.sub(t2).normalize(); n1.crossVectors(t1, ref).normalize(); n2.crossVectors(t1, n1); const a = q * 6.2832; return o.addScaledVector(n1, Math.cos(a) * r).addScaledVector(n2, Math.sin(a) * (rz || r)); }, nu, 6, { c }); };
   const rim = (sg, u, o) => { const a = u * 6.2832, x = sg * cx + w * se(Math.cos(a), n), y = cy + h * se(Math.sin(a), n) * (1 - 0.12 * Math.cos(a) * sg * -1 * 0); return o.set(x, y, wrap(x)); };

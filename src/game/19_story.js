@@ -13,7 +13,7 @@
    LINE FORMAT: { who: 'p' | 'o' | 'n' | 'a name', text, card, opt: [{ t, r, a }] }
      who — who speaks: 'p' the hero (camera closes on his face), 'o' the opponent (camera on his), 'n' or a name — off screen (wide shot);
      card — a title plate instead of the dialog box («Три года спустя»): any tap / Enter moves on;
-     opt — 1–2 answers; only the text and PROF.story.pick change (attitude `a` for later parts).
+     opt — 1–2 answers; route/from select a later line from the saved choice.
    State: dialogs run while G.state === 'talk' (camUpdate → talkCam); the fighters just stand, the crowd murmurs.
    Progress: PROF.story = { done: cleared chapters, mig, pick: { chapterId: choice } } — it lives in the 'ko-ring' save.
    Entry: the menu item «ИСТОРИЯ» (14_screens.js) → the screen #story (buildStory) → «Играть». The old ladder stays under «Лестница».
@@ -70,9 +70,7 @@ const STORY = { chapters: [
       { who: 'n', text: 'Асфальт холодный. Наручники — ещё холоднее.' },
       { who: 'o', text: 'Я же предупреждал, герой. Поехали.' } ],
     reward: { win: 900, ko: 400 }, pts: 2 },
-  { id: 'prison', title: 'Тюрьма', sub: 'Три года. Двор, этап, сокамерники, смотрящий.', todo: true },
-  { id: 'under', title: 'Подполье', sub: 'На выходе — организатор подпольных боёв и первые деньги.', todo: true },
-  { id: 'circle', title: 'Железный круг', sub: 'Своя лига. Путь к поясу.', todo: true },
+  ...bellChapters(),
 ] };
 
 /* the drunk: heavy loops and overhands from far, almost no defence, long pauses between swings — «размашистый, медленный» */
@@ -123,10 +121,10 @@ function dlgDraw() {
   const cut = DLG.camWho !== DLG.who || !!L.card; DLG.camWho = L.card ? 'card' : DLG.who; if (cut) camCut = true;
   const card = !!L.card, box = $('dlg'), pl = $('dlg-card');
   box.hidden = card; pl.hidden = !card;
-  if (card) { $('dlg-card-t').textContent = L.card; return; }
+  if (card) { bellCard(L); return; }
   $('dlg-k').textContent = DLG.kicker;
   const nm = dlgName(L), ne = $('dlg-n'); ne.hidden = !nm; ne.textContent = nm;
-  $('dlg-t').textContent = L.text || '';
+  $('dlg-t').textContent = L.route ? L.route[bellRoute(L.from)] : L.text || '';
   const op = $('dlg-opts'); op.textContent = '';
   for (const o of L.opt || []) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = o.t;
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); dlgChoose(o); });
@@ -191,7 +189,7 @@ function talkCam() {
 function storyPlay(i) {
   const ch = STORY.chapters[i];
   if (!ch || !storyPlayable(i)) return false;
-  G.mode = 'story'; G.story = i; G.storyOut = false;
+  G.mode = 'story'; G.story = i; G.storyOut = false; G.storyWin = false; G.storyGift = null; G.storyHeldAt = 0;
   if (!G.storyHome || G.state === 'menu') G.storyHome = G.loc;   // the place the menu was showing; toMenu puts it back (a rematch from the result keeps it)
   G.prev = { diff: G.userDiff, loc: G.storyHome };       // toMenu → socLeave() restores the level and the place
   G.loc = ch.fight.loc; G.diff = ch.fight.diff || 'easy';
@@ -227,14 +225,16 @@ function storyOut(win, held) {
   const ch = storyCh(); if (!ch) return false;
   if (G.storyOut) return false;
   G.storyOut = true;
-  const lines = win ? (held && ch.outroHeld) || ch.outro : ch.outroLose;
+  const lines = [...(win ? (held && ch.outroHeld) || ch.outro : ch.outroLose)];
+  if (G.storyGift) lines.splice(lines[lines.length-1]?.ending ? lines.length-1 : lines.length,0,
+    {who:'Раздевалка', text:'В коллекцию добавлено: '+ITEMS[G.storyGift].label+'. Примерь в разделе «Боец».'});
   storyTalk(lines, () => { G.state = 'result'; camCut = true; resultOpen(); });
   return true;
 }
 /* «Реванш / Дальше» on the result screen (r-again routes here through startFight's dispatch) */
 function storyAgain() {
   const i = G.story;
-  if (storyDone() > i) {                       // the chapter is cleared: on to the next, or back to the «История» screen
+  if (G.storyWin && storyDone() > i) {                       // the chapter is cleared: on to the next, or back to the «История» screen
     if (storyPlayable(i + 1)) return storyPlay(i + 1);
     toMenu(); return uiShow('story', 'st-back');
   }
@@ -274,7 +274,7 @@ function storyHeld(ch) {
 function storyHud() {
   const ch = storyCh(), f = (ch && ch.fight) || {}, mmss = s => `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`;
   if (f.hold) return [f.drop ? 'УСТОЙ ИЛИ УРОНИ' : 'ПРОДЕРЖИСЬ', mmss(Math.max(0, Math.ceil(f.hold - (G.storyT || 0))))];
-  return ['ДО НОКАУТА', mmss(Math.max(0, Math.floor(STORY_TIME - G.roundT)))];
+  return [f.drop ? 'ДО НОКДАУНА' : 'ДО НОКАУТА', mmss(Math.max(0, Math.floor(STORY_TIME - G.roundT)))];
 }
 
 /* ── the «История» screen: a vertical timeline of the chapters ── */
@@ -285,11 +285,19 @@ function buildStory() {
     const done = i < storyDone(), cur = storyPlayable(i) && !done, next = !done && !cur && i === storyDone();   // next: reached, but its content is not in yet («скоро»)
     const row = document.createElement('div'); row.className = 'stc ' + (done ? 'done' : cur ? 'cur' : next ? 'cur soon' : 'lock');
     row.innerHTML = `<i class="dot"></i><div class="stc-b"><b>${i + 1}. ${esc(ch.title)}</b><small>${esc(ch.sub || '')}</small></div>`;
+    if (ch.gift) {
+      const item = ITEMS[ch.gift], tag=document.createElement('small'); tag.className='story-gift';
+      tag.textContent = (itemOwned(ch.gift) ? '✓ ' : 'За победу: ') + item.label; row.querySelector('.stc-b').appendChild(tag);
+    }
     if (done || cur) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm' + (cur ? ' pri' : ''); b.textContent = done ? 'Ещё раз' : 'Играть';
       if (cur) b.id = 'st-play'; b.onclick = () => storyPlay(i); row.appendChild(b); }
     else { const s = document.createElement('span'); s.className = 'stc-lock'; s.textContent = ch.todo ? 'скоро' : '🔒'; row.appendChild(s); }
     box.appendChild(row);
   });
+  const active = box.querySelector('.cur');
+  if(active) requestAnimationFrame(()=>{ if(active.isConnected && active.offsetHeight) {
+    const page=box.parentElement; page.scrollTop += active.getBoundingClientRect().top - page.getBoundingClientRect().top - Math.max(0,(page.clientHeight-active.offsetHeight)/2);
+  }});
 }
 /* debug / screenshot hook: play a chapter, drive the dialog, finish the bout without the long cinematic */
 window.__story = {

@@ -117,7 +117,21 @@ class Jig {   // soft-tissue bone: lags behind its parent on a spring
     _j2.add(tgt); this.b.position.copy(par.worldToLocal(_j2)); this.b.updateMatrixWorld(true);
   }
 }
-class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 0; } step(dt) { this.v += (-this.k * this.x - this.c * this.v) * dt; this.x += this.v * dt; } zero() { this.x = this.v = 0; } }
+// Exact damped spring: a 30 Hz frame has the same recoil as 2 x 60 Hz.
+// Coefficients are fixed per spring. The guard is considerably stiffer than
+// the neck; semi-implicit Euler made the two respond differently at low fps.
+class Spring {
+  constructor(k,c) { this.k=k; this.c=c; this.d=c/2; this.w=Math.sqrt(Math.abs(k-this.d*this.d)); this.zero(); }
+  step(dt){
+    if (!(dt>0) || (this.x===0 && this.v===0)) return;
+    const d=this.d, w=this.w, u=w*dt, e=Math.exp(-d*dt), over=d*d>this.k;
+    const a=e*(over?Math.cosh(u):Math.cos(u)), b=e*(w<1e-7?dt:(over?Math.sinh(u):Math.sin(u))/w);
+    const x=this.x, v=this.v;
+    this.x=a*x+b*(v+d*x); this.v=a*v-b*(this.k*x+d*v);
+    if(Math.abs(this.v)<1e-6 && Math.abs(this.x)<1e-7)this.zero();
+  }
+  zero(){this.x=this.v=0;}
+}
 
 /* ───────── punches ───────── */
 const PN = ['jab', 'cross', 'hookL', 'hookR', 'upperL', 'upperR', 'over'];

@@ -26,6 +26,7 @@ function wearPatRow(id, it, sel, set) {
 const wearFresh = it => !!(PROF.seen && !PROF.seen[it.id] && it.price && (!it.reward || itemOwned(it.id)));   // «новое»: as the shop's (R-21)
 function wearSort(a, sort, fresh) {
   const ix = new Map(a.map((it, i) => [it.id, i])), nw = it => (fresh ? fresh.has(it.id) : wearFresh(it)) ? 1 : 0;
+  if (sort === 'bell') return [...a].sort((x,y)=>(y.v===4?1:0)-(x.v===4?1:0));
   if (sort === 'new') return [...a].sort((x, y) => nw(y) - nw(x) || (y.v || 0) - (x.v || 0) || ix.get(x.id) - ix.get(y.id));
   if (sort === 'cheap') return [...a].sort((x, y) => (x.reward && !itemOwned(x.id) ? 1 : 0) - (y.reward && !itemOwned(y.id) ? 1 : 0) || x.price - y.price || ix.get(x.id) - ix.get(y.id));
   return a;
@@ -33,6 +34,7 @@ function wearSort(a, sort, fresh) {
 
 /* —— patterns: painted over the base colour, before the grain; s = scale (px per cm differ per canvas) —— */
 function patPaint(v, g, w, h, s = 1) {
+  if (bellPattern(v,g,w,h,s)) return;
   const p = v.pat, c2 = v.c2 || wInk(v.c);
   if (p === 'camo') return camoPaint(g, w, h, s);
   if (p === 'stripe') { const P = 30 * s; g.fillStyle = c2; for (let y = 0; y < h; y += P) g.fillRect(0, y, w, P * 0.42); return; }

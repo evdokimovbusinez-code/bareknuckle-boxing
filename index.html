@@ -10,9 +10,7 @@
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <title>Нокаут-ринг</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Oswald:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/fonts/fight.css">
 <style>
 [hidden]{display:none!important}
 .a2hs{position:absolute;left:50%;top:calc(var(--pt,8px) + 6px);transform:translateX(-50%);z-index:60;max-width:92%;padding:8px 12px;border-radius:10px;background:rgba(13,16,23,.92);border:1px solid rgba(226,177,74,.6);color:#eee;font:13px Barlow,system-ui,sans-serif;text-align:center}
@@ -27,7 +25,7 @@
   --gold:#e2b14a;
   --blood:#c22235;
   --blue:#4b86e0;
-  --display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
+  --display:'Big Shoulders Display','Oswald','Arial Narrow',Impact,sans-serif;
   --body:'Barlow',system-ui,-apple-system,Segoe UI,sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
   color-scheme:dark;
@@ -578,6 +576,29 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
 #stage.touch.short .tut-btns .btn{border:solid transparent;border-width:10px 0;padding:0 9px;margin:-10px 0;background-clip:padding-box;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 /* desktop: 8 menu rows + the two-line logo did not fit 720 px (the ladder and the record line were cut) — a tighter row pitch */
 @media (max-height:900px){#stage.desk .mnav{gap:clamp(0px,.4vmin,4px)}#stage.desk .mnav button{line-height:1.02}}
+
+.stc small.story-gift{color:var(--gold);font-size:10.5px}
+#dlg-card{background:linear-gradient(108deg,rgba(9,10,15,.96) 10%,rgba(12,14,20,.80) 47%,rgba(16,17,24,.22) 88%)}
+.bell-title{width:82%;text-align:left;transform:skew(-6deg);animation:bellSlide .42s cubic-bezier(.18,.8,.24,1) both}
+.bell-title small{display:block;text-transform:uppercase;font:700 clamp(10px,2.4vmin,15px) var(--mono);letter-spacing:.14em;max-width:74%;color:#f4eddf}
+.bell-title small:first-child{color:var(--gold);display:flex;align-items:center;gap:12px}
+.bell-title small:first-child:before{content:"";width:clamp(28px,7vw,72px);height:4px;background:var(--neon);box-shadow:0 0 14px #ff394480}
+#dlg-card .bell-title b{display:block;font-size:clamp(34px,12vmin,104px);text-align:left;letter-spacing:.01em;margin:2.6vmin 0 3.1vmin;max-width:94%;text-wrap:balance}
+@keyframes bellSlide{from{opacity:0;transform:translateX(-3vw) skew(-10deg)}}
+@media(prefers-reduced-motion:reduce){.bell-title{animation:none}}
+
+/* A lower-third instead of a slogan over the faces. Keep counts and KO
+   announcements in their own treatments. */
+#msg:not(.ko):not(.tip):not(.place):not(.count){top:auto;bottom:17%;left:50%;right:auto;width:max-content;max-width:52%;translate:-50% 0;
+  background:linear-gradient(95deg,#080d16dd,#151a24ee);color:#ffead0;letter-spacing:.115em;
+  padding:.27em .84em;border-left:3px solid #fdbd53;border-right:3px solid #ff5962;box-shadow:0 4px 22px #05060b88;
+  font-size:clamp(13px,4.2vmin,30px);text-shadow:none}
+
+/* 44px touch areas stay intact but are no longer over the fighters' heads. */
+#stage.touch .hud #pause-btn,#stage.touch .hud #fs-btn{position:absolute;top:calc(var(--pt) + 47px);margin:0}
+#stage.touch .hud #pause-btn{left:var(--pl)}
+#stage.touch .hud #fs-btn{right:var(--pr)}
+#stage.touch .hud.bag #pause-btn,#stage.touch .hud.bag #fs-btn{top:calc(var(--pt) + 35px)}
 </style>
 
 <div id="stage">
@@ -614,7 +635,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
   <div class="vs" id="vs" hidden><div class="vs-b"><div class="vs-k" id="vs-k"></div><div class="vs-n" id="vs-n"></div><div class="vs-m" id="vs-m"></div><div class="vs-l" id="vs-l"></div><div class="vs-h" id="vs-h"></div></div></div>
 
   <!-- dialog of a story scene (19_story.js): a plate with the name and the line; tap / Enter — «далее», Esc / «Пропустить» — the whole scene; «Титр» is a full-screen card -->
-  <div class="dlg-card" id="dlg-card" hidden><b id="dlg-card-t"></b></div>
+  <div class="dlg-card" id="dlg-card" hidden><div class="bell-title"><small id="dlg-card-no"></small><b id="dlg-card-t"></b><small id="dlg-card-sub"></small></div></div>
   <div class="dlg" id="dlg" hidden><div class="dlg-box">
     <div class="dlg-k" id="dlg-k"></div>
     <div class="dlg-n" id="dlg-n"></div>
@@ -993,7 +1014,7 @@ function canvasTex(w, h, draw) {
     for (let i = 0; i < 26000; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(0,0,0,${0.03 + rnd() * 0.05})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 20 + rnd() * 90, 10 + rnd() * 50, rnd() * 3, 0, 7); g.fill(); }
     g.strokeStyle = 'rgba(226,177,74,.22)'; g.lineWidth = 10; g.strokeRect(40, 40, w - 80, h - 80);
-    g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 3; g.beginPath(); g.arc(w / 2, h / 2, 210, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 3; g.beginPath(); g.arc(w / 2, h / 2, 210, 0, 7); g.stroke(); bellMat(g,w,h);
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; RINGSET.add(floor);
@@ -1392,13 +1413,18 @@ float gRim = 0.0;
 vec4 wounds() {
   float bl = 0.0, ct = 0.0, dry = 0.0, sw = 0.0;
   vec3 bn = normalize( vBN );
+  // Sample the local footprint before per-fragment rejection (undefined derivatives on tilers).
+  float aaCut = clamp(length(fwidth(vBP)) * (.25/uU), .00015, .0015);
   for ( int i = 0; i < 8; i++ ) {
     vec4 P = uWP[i]; if ( P.w < -1e3 ) continue;
     float age = max( uFT - P.w, 0.0 ); vec4 D = uWD[i], N = uWN[i], Tg = uWT[i];
     vec3 v = ( vBP - P.xyz ) / uU; float dn = dot( v, N.xyz ); vec3 vt = v - N.xyz * dn;
-    float df = smoothstep( 0.032, 0.014, abs( dn ) ) * smoothstep( -0.35, 0.1, dot( bn, N.xyz ) );
+    // Skip distant fragments before the expensive turbulence terms. At most
+    // 96 mm of run plus a 16 mm halo. Squared bound also covers the rim.
+    if (dot(v,v) > .0144 || abs(dn) >= .032) continue;
+    float df = (1.0 - smoothstep(0.014, 0.032, abs(dn))) * smoothstep( -0.35, 0.1, dot( bn, N.xyz ) );
     if ( df <= 0.0 ) continue;
-    vec3 fl = D.xyz - N.xyz * dot( D.xyz, N.xyz ); float fll = length( fl ); vec3 fd = fll > 1e-3 ? fl / fll : normalize( cross( N.xyz, vec3( 1.0, 0.0, 0.0 ) ) );
+    vec3 fl = D.xyz - N.xyz * dot( D.xyz, N.xyz ); float fll = length( fl ); vec3 fd = fll > 1e-3 ? fl / fll : normalize( cross( N.xyz, abs(N.x)<0.95 ? vec3(1.,0.,0.) : vec3(0.,1.,0.) ) );
     vec3 sd = cross( fd, N.xyz );
     float al = dot( vt, fd ), lat = dot( vt, sd ), sev = N.w, L = D.w * mix( 0.25, 1.0, clamp( fll * 2.0, 0.0, 1.0 ) );
     float wig = 0.0016 * sin( al * 170.0 + P.w * 7.0 ) + 0.0009 * sin( al * 430.0 + P.w * 3.0 );
@@ -1422,10 +1448,12 @@ vec4 wounds() {
     float th = max( max( bead, pool ), s1 * ( 1.0 - clamp( abs( lat - wig ) / w, 0.0, 1.0 ) ) * ( 1.0 - 0.55 * ru ) ) * df;
     gThick = max( gThick, th ); gH = max( gH, th * ( 0.0003 + 0.0005 * sev ) * ( 1.0 - 0.7 * dr ) );
     if ( Tg.w > 0.0 ) {
-      float c1 = dot( vt, Tg.xyz ), cn = abs( dot( vt, cross( Tg.xyz, N.xyz ) ) ) + 0.0002 * sin( c1 * 900.0 );
-      float open = smoothstep( 0.0, 0.12, age ) * ( 0.0012 + 0.0013 * sev ) * ( 1.0 - 0.6 * smoothstep( Tg.w * 0.2, Tg.w * 0.5, abs( c1 ) ) );
+      float c1 = dot( vt, Tg.xyz );
+      float bend = .00053 * sin(c1*380.0 + P.y*1.5) + .00029 * sin(c1*887.0 + P.x);
+      float cn = abs(dot(vt, cross(Tg.xyz,N.xyz)) - bend);
+      float open = 0.00002 + smoothstep( 0.0, 0.12, age ) * ( 0.0012 + 0.0013 * sev ) * ( 1.0 - 0.6 * smoothstep( Tg.w * 0.2, Tg.w * 0.5, abs( c1 ) ) );
       float alongC = smoothstep( Tg.w * 0.5, Tg.w * 0.5 - 0.002, abs( c1 ) ) * df;
-      ct = max( ct, smoothstep( open, open * 0.25, cn ) * alongC );
+      ct = max(ct, (1.0 - smoothstep(open * .28,open + aaCut,cn)) * alongC * smoothstep(0.,.09,age));
       gRim = max( gRim, smoothstep( open * 3.2, open * 1.2, cn ) * smoothstep( open * 0.6, open * 1.1, cn ) * alongC );   // the split skin's swollen, raw lips either side of the gap
       sw = max( sw, smoothstep( 0.016, 0.0, length( vt ) ) * df * 0.8 );
     }
@@ -2045,6 +2073,19 @@ const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, s
 const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(fxaa);   // after OutputPass; only when MSAA is off
 {
   const rp = composer.passes[0], scrub = composer.passes[1], rpRender = rp.render.bind(rp), scrubRender = scrub.render.bind(scrub);
+  // Fold the ringside grade into the existing finite-value check. Work
+  // in scene-linear light, before ACES, leaving UI, text and alpha intact.
+  const stock=scrub.material.fragmentShader;
+  const grade=stock.replace('gl_FragColor = bad ?', `
+    vec2 edge=(vUv-vec2(0.5,0.51))*2.0;
+    float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
+    float lit=smoothstep(0.025,0.56,l);
+    vec3 grade=mix(vec3(.87,.975,1.12),vec3(1.055,1.018,.956),lit);
+    c.rgb=max(vec3(0.),mix(vec3(l),c.rgb,1.065))*grade;
+    c.rgb*=1.055-.36*smoothstep(.16,1.67,dot(edge,edge));
+    c.rgb+=vec3(.00085,.0015,.0029)*(1.-lit);
+    gl_FragColor = bad ?`);
+  scrub.material.fragmentShader=grade;
   rp.render = (r, wb, rb, dt, mask) => rpRender(r, wb, sceneRT, dt, mask);
   rp.setSize = (w, h) => sceneRT.setSize(w, h);
   scrub.render = (r, wb, rb, dt, mask) => scrubRender(r, wb, sceneRT, dt, mask);
@@ -2063,7 +2104,12 @@ const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(
 
 function applyGfx(level) {
   if (!GFX_PRESET[level]) level = 'high';
-  const P = GFX_PRESET[level]; GFX.level = level;
+  // Mobile auto: spend the saved second scene draw and the five-level
+  // bloom on the fighters, the front row and a clean silhouette. Explicit
+  // presets are left intact so a player can compare on the same hardware.
+  const phone=lowEnd && GFX.set==='auto' && level==='medium';
+  const P = phone ? {...GFX_PRESET.medium, msaa:0, bloom:false, shadow:0, tpr:1.5, crowd:.68} : GFX_PRESET[level];
+  GFX.mobileFilm=phone; GFX.level = level;
   GFX.h = P.h; GFX.tpr = P.tpr; GFX.simSkip = P.simSkip; GFX.particles = P.particles; GFX.crowd = P.crowd; GFX.aoScale = P.aoScale;
   if (gtao) { gtao.enabled = P.ao > 0; if (P.ao > 0) { gtao.updateGtaoMaterial({ samples: P.ao }); gtao.updatePdMaterial({ samples: P.ao }); } }
   bloom.enabled = P.bloom;
@@ -2153,7 +2199,7 @@ function perfTick(rawDt) {
   m.anim = m.phys = m.fx = m.misc = m.render = 0; P.frames = 0; P.dt = 0; P.max = 0; P.calls = 0; P.tris = 0; P.t0 = now;
 }
 function renderFrame() { if (GLX.lost) return;   // R-26: no GL calls into a lost context (GLX: 11_arena_loop.js, handlers: 14_screens.js)
-  const t = performance.now(); renderer.info.reset(); composer.render(); socSnap(); thStep(); PERF.m.render += performance.now() - t; }
+  const t = performance.now(); renderer.info.reset(); BELL_CONTACT(); composer.render(); socSnap(); thStep(); PERF.m.render += performance.now() - t; }
 window.addEventListener('keydown', e => { if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) perfToggle(); } });
 window.addEventListener('touchstart', e => { if (e.touches.length === 3) perfToggle(); }, { passive: true });
 
@@ -2353,7 +2399,21 @@ class Jig {   // soft-tissue bone: lags behind its parent on a spring
     _j2.add(tgt); this.b.position.copy(par.worldToLocal(_j2)); this.b.updateMatrixWorld(true);
   }
 }
-class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 0; } step(dt) { this.v += (-this.k * this.x - this.c * this.v) * dt; this.x += this.v * dt; } zero() { this.x = this.v = 0; } }
+// Exact damped spring: a 30 Hz frame has the same recoil as 2 x 60 Hz.
+// Coefficients are fixed per spring. The guard is considerably stiffer than
+// the neck; semi-implicit Euler made the two respond differently at low fps.
+class Spring {
+  constructor(k,c) { this.k=k; this.c=c; this.d=c/2; this.w=Math.sqrt(Math.abs(k-this.d*this.d)); this.zero(); }
+  step(dt){
+    if (!(dt>0) || (this.x===0 && this.v===0)) return;
+    const d=this.d, w=this.w, u=w*dt, e=Math.exp(-d*dt), over=d*d>this.k;
+    const a=e*(over?Math.cosh(u):Math.cos(u)), b=e*(w<1e-7?dt:(over?Math.sinh(u):Math.sin(u))/w);
+    const x=this.x, v=this.v;
+    this.x=a*x+b*(v+d*x); this.v=a*v-b*(this.k*x+d*v);
+    if(Math.abs(this.v)<1e-6 && Math.abs(this.x)<1e-7)this.zero();
+  }
+  zero(){this.x=this.v=0;}
+}
 
 /* ───────── punches ───────── */
 const PN = ['jab', 'cross', 'hookL', 'hookR', 'upperL', 'upperR', 'over'];
@@ -2375,6 +2435,94 @@ const FOLLOW_K = 1.3;    // the follow-through and the way back, a bit quicker t
 const EV = { jab: ['slipL', 'slipR', 'duck', 'lean'], cross: ['slipL', 'slipR', 'duck'], hookL: ['duck', 'lean'], hookR: ['duck', 'lean'], upperL: ['slipL', 'slipR', 'lean'], upperR: ['slipL', 'slipR', 'lean'], over: ['lean'] };
 const RJ = ['L_Thigh', 'R_Thigh', 'L_Upperarm', 'R_Upperarm', 'NeckTwist01', 'L_Forearm', 'L_Hand', 'R_Forearm', 'R_Hand', 'L_Calf', 'L_Foot', 'L_ToeBase', 'R_Calf', 'R_Foot', 'R_ToeBase'];
 
+// Soft contact, independent of the direction of the key light. One batch for
+// both fighters: two soles, the weight at the centre of mass, shoulders and
+// head when grounded. No screen-space depth read or extra shadow pass.
+const BELL_CONTACT = (()=>{
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+    vertexShader:`varying vec2 vFoot; varying float fade;
+    void main(){
+      vFoot=uv*2.-1.; fade=instanceColor.r;
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`varying vec2 vFoot; varying float fade;
+    void main(){
+      float k=1.-min(1.,dot(vFoot,vFoot));
+      gl_FragColor=vec4(.002,.004,.01,k*k*k*fade);
+    }`
+  });
+  const plane=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const mesh=new THREE.InstancedMesh(plane,mat,10);
+  mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=-2;
+  mesh.setColorAt(0,new THREE.Color(1,1,1));
+  for(const a of [mesh.instanceMatrix,mesh.instanceColor])a.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+  const a=new V3(),b=new V3(),p=new V3(),sc=new V3(),axis=new V3(0,1,0),q=new Quat(),m=new M4(),c=new THREE.Color();
+  let count=0;
+  function spot(x,z,sx,sz,yaw,alpha){
+    if(alpha<.012)return;
+    mesh.setMatrixAt(count,m.compose(p.set(x,.004,z),q.setFromAxisAngle(axis,yaw),sc.set(sx,1,sz)));
+    mesh.setColorAt(count++,c.setRGB(Math.min(.66,alpha),0,0));
+  }
+  function fighter(f) {
+    if(!f || !f.group.visible || !f.bones)return;
+    const B=f.bones, k=renderer.shadowMap.enabled?.81:1;
+    for(const side of ['L','R']){
+      const foot=B['CC_Base_'+side+'_Foot'], toe=B['CC_Base_'+side+'_ToeBase'];
+      if(!foot || !toe)continue;
+      a.setFromMatrixPosition(foot.matrixWorld);b.setFromMatrixPosition(toe.matrixWorld);
+      const lift=clamp(Math.min(a.y-.082,b.y-.027)*5,0,1);
+      spot((a.x+b.x)*.5,(a.z+b.z)*.5,.29+lift*.15,.55+lift*.2,Math.atan2(b.x-a.x,b.z-a.z),k*.64*(1-lift));
+    }
+    if(!f.jp)return;
+    const hip=f.jp[0], head=f.jp[15];
+    if(!hip||!head)return;
+    spot(hip.x,hip.z,1.62,1.2,0,k*(.21+.27*clamp(1-hip.y,0,1)));
+    if(head.y<.8){
+      const ang=Math.atan2(head.x-hip.x,head.z-hip.z), fade=clamp(1-head.y/.8,0,1);
+      spot(lerp(hip.x,head.x,.58),lerp(hip.z,head.z,.58),.84,1.34,ang,.62*k*fade);
+      spot(head.x,head.z,.48,.55,ang,.61*k*fade);
+    }
+  }
+  return ()=>{count=0;fighter(P1);fighter(P2);mesh.count=count;mesh.visible=count>0;
+    if(count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+  };
+})();
+// Screen-printed, worn-in double bell crest. The floor must read from either
+// corner, including the reverse replay angle. No text that could be mirrored.
+function bellMat(g,w,h) {
+  g.save(); g.translate(w/2,h/2);
+  const r=g.createRadialGradient(0,0,95,0,0,620);
+  r.addColorStop(0,'rgba(74,99,142,.15)');r.addColorStop(1,'rgba(0,4,13,.53)');
+  g.fillStyle=r;g.fillRect(-w/2,-h/2,w,h);
+  g.strokeStyle='#efe2c933';g.fillStyle='#efe2c933';
+  for(let i=0;i<60;i++){
+    g.rotate(Math.PI/30);g.fillRect(-1.5,197,3,i%5===0?17:7);
+  }
+  for(let k=0;k<2;k++){
+    g.rotate(Math.PI);
+    for(let j=0;j<3;j++){
+      g.lineWidth=j===0?6:2;
+      g.beginPath();g.arc(0,0,170+j*8,.12,Math.PI-.12);g.stroke();
+    }
+    for(let i=0;i<6;i++){
+      g.beginPath();g.moveTo(-410+i*23,-394);g.lineTo(-407+i*23,-414);g.lineTo(-394+i*23,-414);g.lineTo(-397+i*23,-394);g.closePath();g.fill();
+    }
+    g.fillStyle=k===0?'#d8443947':'#6caaf55c';g.fillRect(-450,428,900,10);g.fillStyle='#efe2c933';
+  }
+  g.save();g.transform(1,0,-.25,1,0,0);
+  for(const i of [-1,1]){
+    g.beginPath();g.moveTo(i*15,-105);g.lineTo(i*60,-79);g.lineTo(i*60,79);g.lineTo(i*15,105);g.closePath();g.fill();
+    g.fillRect(i*90-8,-46,16,92);
+  }
+  g.restore();
+  // Seam pairs and distressed ink laid down at bake time.
+  g.lineWidth=1.2;g.setLineDash([4,5]);g.strokeStyle='#efebd743';
+  for(const i of [-366,366]){g.beginPath();g.moveTo(i,-470);g.lineTo(i,470);g.stroke();}
+  for(let i=1;i<1650;i++){const a=i*2.39996,b=228*Math.sqrt(i/1650);g.fillStyle='#1c223655';g.fillRect(b*Math.cos(a),b*Math.sin(a),1+i%5,1);}
+  g.restore();
+}
 /* ───────── issue 49: shared P2P state, declared in one ES module scope ─────────
    This lives in an early NN_ file on purpose: 12_ui.js calls setMove() → idle() at module-evaluation time, and that
    reads NET.guest. A const declared in 18_net.js (the last file) would still be in its temporal dead zone there.
@@ -3483,7 +3631,23 @@ class Flesh {
   wound(kind, at, sev, tan, len) {
     if (this.wounds.length >= 8) return null;
     const w = { kind, p: at.p.clone(), n: at.n.clone(), d: this.down(new V3()), t0: this.t, sev, L: 0, Lmax: kind === 'nose' ? 0.035 + 0.05 * sev : 0.012 + 0.05 * sev, tan: tan || new V3(1, 0, 0), len: len || 0, drip: 0 };
+    // Keep the skin seam and wet flow as separate clocks. Reopening a cut
+    // no longer erases the existing streak or makes a healed line pop shut.
+    w.wetAt=this.t; w.targetLen=w.len; w.strikes=1;
     this.wounds.push(w); return w;
+  }
+  reopen(w, power, tangent) {
+    const x=clamp(power,.12,1.5);
+    w.sev=Math.min(1,w.sev+.22*x); w.strikes++;
+    w.wetAt=this.t; w.drip=Math.min(w.drip,.15);
+    w.Lmax=Math.min(.096,Math.max(w.L,w.Lmax)+.009*x);
+    if(w.kind==='cut'){
+      w.targetLen=Math.min(.039,w.targetLen+.0035*x);
+      if(tangent && tangent.lengthSq()>.01){
+        const t=tangent.clone().addScaledVector(w.n,-tangent.dot(w.n));
+        if(t.dot(w.tan)<0)t.negate(); w.tan.lerp(t.normalize(),.13).normalize();
+      }
+    }
   }
   down(out) { this.b2w(this.hi, this.M); this.Mi.copy(this.M).invert(); return out.set(0, -1, 0).transformDirection(this.Mi); }
   world(w, out) { return out.copy(w.p).applyMatrix4(this.M); }
@@ -3522,16 +3686,20 @@ class Flesh {
     // cuts open over bone: brows and cheekbones
     if (l.z > 0 && l.y > -0.035) {
       const near = this.wounds.find(x => x.kind === 'cut' && x.p.distanceTo(at.p) < 0.02 * this.U);
-      if (near) { near.sev = Math.min(1, near.sev + 0.25 * w); near.L *= 0.5; res.spray.push(near); }
+      if (near && !sparOn()) { this.reopen(near,w,db); res.spray.push(near); }
       else if (rr() < (0.05 + 0.25 * hurt * w + (P.type === 'hook' || P.type === 'over' ? 0.08 : 0)) * (pvp('blood') ? 3.5 : 1) * (knux ? KNUX.cut : 1)) {   // «Кровавая бойня»: cuts ×3.5; a knux punch (issue 52): ×KNUX.cut more often
         const tan = _f1.crossVectors(at.n, this.up).normalize().clone();
+        if(tan.lengthSq()<.01)tan.crossVectors(at.n,this.lat).normalize();
+        const slide=db.clone().addScaledVector(at.n,-at.n.dot(db));
+        if(slide.dot(tan)<0)slide.negate();
+        tan.addScaledVector(slide,.61).normalize();
         const c = sparOn() ? null : this.wound('cut', at, 0.35 + 0.4 * rr() * w, tan, 0.012 + 0.012 * rr()); if (c) { res.spray.push(c); res.cut = true; res.brow = l.y > 0.005; }   // the headgear's padding: no cuts in sparring
       }
     }
     // the nose: straights and overhands to the middle of the face
     if (l.z > 0 && l.y < 0.01 && l.y > -0.09 && Math.abs(l.x) < 0.06 && P.type !== 'upper') {
       const nose = this.wounds.filter(x => x.kind === 'nose');
-      if (nose.length) { for (const x of nose) { x.sev = Math.min(1, x.sev + 0.2 * w); res.spray.push(x); } }
+      if (nose.length) { for (const x of nose) { this.reopen(x,w); res.spray.push(x); } }
       else if (rr() < (0.15 + 0.6 * hurt * w) * (pvp('blood') ? 2.5 : 1)) { for (const ns of this.nose.nostrils) { const x = this.wound('nose', ns, 0.25 + 0.3 * w); if (x) res.spray.push(x); } res.nose = true; }
       if (nose.length && nose[0].sev > 0.7 && w > 0.9 && this.u.uNB.value.w === 0 && rr() < 0.5) {   // the nose breaks: it sits crooked from now on
         const t = this.nose.tip, side = _f1.crossVectors(db, this.up).normalize(); this.u.uNB.value.set(t.x, t.y, t.z, 1); this.u.uNBD.value.set(side.x, side.y, side.z, 0); res.broke = true;
@@ -3554,12 +3722,14 @@ class Flesh {
     // swelling builds for a while after the blow (the haematoma keeps filling)
     if (dt > 0) for (let i = 0; i < 2; i++) if (this.eyeSwell[i] > 0) this.u.uEyeSw.value.setComponent(i, Math.min(1, this.u.uEyeSw.value.getComponent(i) + (this.eyeSwell[i] * 1.15 - this.u.uEyeSw.value.getComponent(i)) * dt * 0.25));
     if (!this.wounds.length) return;
-    const down = this.down(_f1), a = 1 - Math.exp(-dt * 0.9), broke = u.uNB.value.w > 0 ? INJ.noseBleed : 1;
+    const down = this.down(this.flowDown || (this.flowDown=new V3())), a = 1 - Math.exp(-dt * 0.9), broke = u.uNB.value.w > 0 ? INJ.noseBleed : 1;
     this.wounds.forEach((w, i) => {
+      const wetAge=Math.max(0,this.t-(w.wetAt ?? w.t0));
+      if (dt>0 && w.targetLen>w.len) w.len+=(w.targetLen-w.len)*(1-Math.exp(-dt*16));
       w.d.lerp(down, a).normalize(); const kb = w.kind === 'nose' ? broke : 1;   // issue 88: a broken nose runs and drips faster
-      if (dt > 0) w.L = Math.min(w.Lmax, w.L + dt * (0.004 + 0.022 * w.sev) * kb * (w.kind === 'cut' && this.t - w.t0 < 0.15 ? 0 : 1));
+      if (dt > 0) w.L = Math.min(w.Lmax, w.L + dt * (0.004 + 0.022 * w.sev) * kb * (0.18+0.82*Math.exp(-wetAge*.21)) * (w.kind === 'cut' && this.t - w.t0 < 0.15 ? 0 : 1));
       // a drop gathers at the end of the rivulet and falls
-      if (dt > 0 && w.L > w.Lmax * 0.92 && (w.drip -= dt) < 0) {
+      if (dt > 0 && wetAge < 22 && w.L > w.Lmax * 0.88 && (w.drip -= dt) < 0) {
         w.drip = (0.5 + rr() * 2.5 / (0.3 + w.sev)) / kb;
         const fl = _f2.copy(w.d).addScaledVector(w.n, -w.d.dot(w.n)); if (fl.lengthSq() > 0.04) { fl.normalize(); FX.drop(_f3.copy(w.p).addScaledVector(fl, w.L * this.U).applyMatrix4(this.M), _f2.copy(this.vel).multiplyScalar(0.5), 0.1, 0.0025 + 0.002 * w.sev); }
         // standing up, what drips off the chin lands on the chest and runs down it
@@ -3571,7 +3741,7 @@ class Flesh {
           this.b2w(this.hi, this.M);
         }
       }
-      u.uWP.value[i].set(w.p.x, w.p.y, w.p.z, w.t0); u.uWD.value[i].set(w.d.x, w.d.y, w.d.z, w.L); u.uWN.value[i].set(w.n.x, w.n.y, w.n.z, w.sev); u.uWT.value[i].set(w.tan.x, w.tan.y, w.tan.z, w.len);
+      u.uWP.value[i].set(w.p.x, w.p.y, w.p.z, w.t0); u.uWD.value[i].set(w.d.x, w.d.y, w.d.z, w.L); u.uWN.value[i].set(w.n.x, w.n.y, w.n.z, w.sev * (.59+.41*Math.exp(-wetAge*.075))); u.uWT.value[i].set(w.tan.x, w.tan.y, w.tan.z, w.len);
     });
   }
 }
@@ -4687,7 +4857,7 @@ function glassGeo(F, v) {
   // where the eyes are, in the head frame
   let ex = 3.15, ey = 0.9; const eb = F.bones.CC_Base_L_Eye, er = F.bones.CC_Base_R_Eye;
   if (eb && er) { p.setFromMatrixPosition(eb.matrixWorld).applyMatrix4(F.headFrameInv).multiplyScalar(100); t1.setFromMatrixPosition(er.matrixWorld).applyMatrix4(F.headFrameInv).multiplyScalar(100); ex = clamp(Math.abs(p.x - t1.x) / 2, 2.6, 3.8); ey = clamp((p.y + t1.y) / 2, -1, 3); }
-  const dn = new V3(0, ey, 9).normalize(), z0 = hr(dn) * dn.z + 0.55, w = sp ? 2.45 : 2.75, h = sp ? 1.85 : 2.15, n = sp ? 2.6 : 3.2, cx = Math.max(ex, w + 0.75), cy = ey - 0.25;
+  const dn = new V3(0, ey, 9).normalize(), z0 = hr(dn) * dn.z + 0.55, [w,h,n] = v.lensShape || (sp ? [2.45,1.85,2.6] : [2.75,2.15,3.2]), cx = Math.max(ex, w + 0.75), cy = ey - 0.25;
   const se = (c, k) => Math.sign(c) * Math.pow(Math.abs(c), 2 / k), wrap = x => z0 - 0.022 * x * x;
   const tube = (cf, r, nu, ref, rz) => { cf(0.37, p); const c = p.clone(); return gridGeo((u, q, o) => { cf(u, o); cf(u + 0.004, t1); cf(u - 0.004, t2); t1.sub(t2).normalize(); n1.crossVectors(t1, ref).normalize(); n2.crossVectors(t1, n1); const a = q * 6.2832; return o.addScaledVector(n1, Math.cos(a) * r).addScaledVector(n2, Math.sin(a) * (rz || r)); }, nu, 6, { c }); };
   const rim = (sg, u, o) => { const a = u * 6.2832, x = sg * cx + w * se(Math.cos(a), n), y = cy + h * se(Math.sin(a), n) * (1 - 0.12 * Math.cos(a) * sg * -1 * 0); return o.set(x, y, wrap(x)); };
@@ -5168,6 +5338,7 @@ function topTex(v, geo) {
       g.fillStyle = '#b9bcc4'; g.beginPath(); g.arc(X(0.755), Y(0.9), 7, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(X(0.755), Y(0.9), 3, 0, 7); g.fill();   // its snap
       for (const o of [0, 7]) stitch([[X(0.816) + o, Y(0.66)], [X(0.816) + o, Y(0.955) + o], [X(0.964) - o, Y(0.955) + o], [X(0.964) - o, Y(0.66)]]); }
     if (C.deco || v.num) topDeco(g, v, C, D, { X, Y, TV, XS, W, H, line, stitch, ySl, ySh, yR, y6, ink, dark });   // 04l_wardrobe3.js: plackets, zips, stripes, numbers, quilting
+    if (v.mark) bellBadge(g,v,D,X,Z);
     if (v.decal && v.brand) { const cmx = W / D.circ; for (const [k, u0] of [['f', 0.25], ['b', 0.75]]) { const d = v.decal[k]; if (d) brandLogo(g, v.brand, X(u0) + d[0] * cmx, Y(TV(GEAR.neck - d[1])), d[2] * cmx, ink, d[2] < 12 ? 'mark' : 'stack'); } }
     if (C.fab === 'mesh') { g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; const y0 = yR + 5, y1 = Y(TV(C.hem + 2.4)); let o = 0; for (let y = y0; y < y1; y += 8.5, o ^= 1) for (let x = o * 5; x < W; x += 10) { g.beginPath(); g.arc(x, y, 3.1, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over'; }
   }));
@@ -6290,6 +6461,7 @@ function wearPatRow(id, it, sel, set) {
 const wearFresh = it => !!(PROF.seen && !PROF.seen[it.id] && it.price && (!it.reward || itemOwned(it.id)));   // «новое»: as the shop's (R-21)
 function wearSort(a, sort, fresh) {
   const ix = new Map(a.map((it, i) => [it.id, i])), nw = it => (fresh ? fresh.has(it.id) : wearFresh(it)) ? 1 : 0;
+  if (sort === 'bell') return [...a].sort((x,y)=>(y.v===4?1:0)-(x.v===4?1:0));
   if (sort === 'new') return [...a].sort((x, y) => nw(y) - nw(x) || (y.v || 0) - (x.v || 0) || ix.get(x.id) - ix.get(y.id));
   if (sort === 'cheap') return [...a].sort((x, y) => (x.reward && !itemOwned(x.id) ? 1 : 0) - (y.reward && !itemOwned(y.id) ? 1 : 0) || x.price - y.price || ix.get(x.id) - ix.get(y.id));
   return a;
@@ -6297,6 +6469,7 @@ function wearSort(a, sort, fresh) {
 
 /* —— patterns: painted over the base colour, before the grain; s = scale (px per cm differ per canvas) —— */
 function patPaint(v, g, w, h, s = 1) {
+  if (bellPattern(v,g,w,h,s)) return;
   const p = v.pat, c2 = v.c2 || wInk(v.c);
   if (p === 'camo') return camoPaint(g, w, h, s);
   if (p === 'stripe') { const P = 30 * s; g.fillStyle = c2; for (let y = 0; y < h; y += P) g.fillRect(0, y, w, P * 0.42); return; }
@@ -6522,6 +6695,109 @@ Object.assign(ITEMS, Object.fromEntries(Object.entries({
 }).map(([k, it]) => [k, { ...it, ...W3 }])));
 for (const k in ITEMS) ITEMS[k].id = k;
 ITEMS.guard.colors = GUARDS.map(x => x.id);
+/* A small-batch kit collection. Every swatch is drawn into the existing garment
+   texture once when equipped: no overlay geometry, textures or per-frame passes. */
+WCOL.push({id:'ice',c:'#81c6dd',label:'лёд'}, {id:'pine',c:'#124940',label:'хвоя'},
+  {id:'plum',c:'#472d65',label:'слива'},{id:'brass',c:'#bc9150',label:'латунь'});
+WSORT.push({id:'bell',label:'II гонг'});
+const BELL_INKS = { relay:'эстафета', echo:'волны', lattice:'решётка', neon:'импульс', shard:'грани', topo:'рельеф' };
+for (const [id,label] of Object.entries(BELL_INKS)) WPAT.push({id,label});
+Object.assign(TOP_CUTS,{
+  bellBox:{...TOP_CUTS.jersey,hem:96,sl:24,neck:[8.4,6.4,-1.0,1.8],ease:[2.3,2.6],deco:null},
+  bellClub:{...TOP_CUTS.bomber,hem:97,cl:2.4,band:5,sl:54,cuff:5,fab:'tricot'},
+  bellCrop:{...TOP_CUTS.meshTee,hem:97,sl:13,ease:[1.6,2.0],rib:2.3,fab:'nylon'},
+  bellTeam:{...TOP_CUTS.trackJ,hem:90,neck:[8.3,4.2,-1.3,2],sl:34,cuff:3,ease:[1.4,1.3]},
+  bellQuilt:{...TOP_CUTS.puffer,hem:94,quilt:5,cl:3.2},
+});
+Object.assign(PANT_CUTS,{
+  bellTrunks:{...PANT_CUTS.trico,hem:54,skin:59,prof:[[50,11.4],[68,12],[86,11.7]]},
+  bellJog:{...PANT_CUTS.trackP,hem:19,skin:25,prof:[[12,8.9],[34,9.2],[50,10.4],[68,10.5],[84,11.3]]},
+  bellWork:{...PANT_CUTS.bermuda,hem:38,skin:46,prof:[[35,11.9],[65,12.1],[84,11.8]]}
+});
+Object.assign(HATS,{
+  bellWide:{...HATS.panama,brim:7.4,gap:1.15},
+  bellNarrow:{...HATS.panama,brim:3.1,gap:0.7},
+  bellStrip:{...HATS.headband,vmax:0.24,th:()=>0.42},
+  bellTie:{...HATS.bandB,vmax:0.12,th:()=>0.32}
+});
+{
+  const add=(id,cat,label,price,colors,model)=>{ ITEMS['bell'+id]={id:'bell'+id,cat,label,price,colors:colors.split(' '),model,v:4,tags:['street','ring']}; };
+  const top=(id,name,price,cut,pat,c2,mark,col)=>add(id,'top',name,price,col,{cut,pat,c2,mark});
+  top('Rail','Куртка «Депо»',880,'bellClub','relay','#fa803c','DEPOT','navy black grey');
+  top('Volt','Джерси «Ток»',450,'bellBox','neon','#171e30','VOLT','orange ice yellow');
+  top('Night','Худи «Ночная смена»',820,'hoodPO','topo','#78dfd1','00:16','black navy plum');
+  top('Court','Форма «Двор»',390,'bellCrop','lattice','#ffda91','03','wine navy pine');
+  top('Pulse','Рашгард «Пульс»',700,'raglan','echo','#e5f6ff','PULSE','blue plum red');
+  top('Glass','Майка «Стекло»',480,'tank','shard','#77f3d6','FRAME','black navy pine');
+  top('Atlas','Жилет «Штурвал»',1050,'bellQuilt','topo','#ffbf63','N / S','olive black wine');
+  top('Metro','Олимпийка «Экспресс»',790,'bellTeam','relay','#f9b63f','M–6','pine black grey');
+  top('Wire','Ветровка «Радио»',980,'wind','neon','#fa4865','FM 03','black ice navy');
+  top('Home','Домашняя джерси',410,'bellBox','echo','#efe5c4','82','pine blue wine');
+  top('Grain','Поло «Шахта»',520,'polo','lattice','#141824','SHIFT','grey sand ice');
+  top('Dust','Свитшот «Бетон»',650,'sweatshirt','shard','#fca35b','BLOCK','navy black grey');
+  const pant=(id,name,price,cut,pat,c2,col,belt=0)=>add(id,'bottom',name,price,col,{cut,pat,c2,belt});
+  pant('Sash','Трусы «Финал»',870,'bellTrunks','relay','#edc06d','black white wine');
+  pant('Rush','Джоггеры «Спринт»',660,'bellJog','neon','#51d7cc','black plum navy');
+  pant('Dash','Брюки «Вираж»',750,'trackP','echo','#f3f4ff','navy black red');
+  pant('Dock','Бермуды «Порт»',540,'bellWork','topo','#ffca73','pine black olive',1);
+  pant('Fence','Велосипедки «Сетка»',350,'bike','lattice','#ffbb51','black navy grey');
+  pant('Corner','Трико «Номер 2»',530,'trico','shard','#daefee','red blue plum');
+  pant('Stone','Карго «Гранит»',620,'cargoL','shard','#86a8b9','grey black navy',1);
+  const shoe=(id,name,price,base,height,pat,c2,col,sole,lace)=>add(id,'shoes',name,price,col,{...ITEMS[base].model,top:height,pat,c2,sole,lace,boot:c2});
+  shoe('King','Боксёрки «Корона»',1400,'bootsHi',28,'lattice','#efbb62','black white wine','#282126','#f3d394');
+  shoe('Sprint','Боксёрки «Старт»',810,'bootsHi',21,'relay','#fa5040','white pine black','#f0e4da','#f4f6ff');
+  shoe('Dawn','Хайтопы «Рассвет»',700,'hiTop',17,'echo','#fb9461','navy plum blue','#f4ebdb','#fed0a2');
+  shoe('Pit','Кеды «Бокс»',410,'kedsLo',8,'shard','#305975','ice white sand','#edd9bc','#34374e');
+  shoe('Line','Боты «Путеец»',940,'combat',20,'topo','#dca459','brown olive black','#191617','#b39a61');
+  const hat=(id,name,price,hat,pat,c2,col)=>add(id,'head',name,price,col,{hat,pat,c2,off:[0.75,0.6]});
+  hat('Tape','Повязка «Счёт»',210,'bellStrip','relay','#f4c078','black navy red');
+  hat('Ribbon','Лента «Узел»',180,'bellTie','neon','#171721','ice yellow pink');
+  hat('Sun','Панама «Полдень»',440,'bellWide','topo','#faf0ce','pine navy wine');
+  hat('Ferry','Панама «Паром»',390,'bellNarrow','shard','#343747','sand grey ice');
+  hat('Signal','Кепка «Сигнал»',330,'capF','echo','#fff7cb','red blue pine');
+  hat('Mist','Бини «Иней»',260,'beanie','lattice','#c5f4ff','navy grey plum');
+  add('Lens','eyes','Круглые «Кобальт»',600,'ice white grey',{glass:'bellRound',lensShape:[2.44,2.4,2],tint:[0.12,0.42,0.92,0.72]});
+  add('Aero','eyes','Очки «Трасса»',740,'white grey yellow',{glass:'bellSlim',lensShape:[3.03,1.48,4.8],tint:[0.91,0.28,0.07,0.8]});
+  add('Dark','eyes','Очки «Ночь»',570,'grey ice brass',{glass:'bellBlock',lensShape:[2.98,2.29,5.4],tint:[0.05,0.07,0.12,0.93]});
+}
+// Six different repeat units. Draw once per canvas. c2 is the trim thread;
+// switch it on near-identical swatches to keep tonal kits from disappearing.
+function bellPattern(v,g,w,h,s) {
+  if (!Object.prototype.hasOwnProperty.call(BELL_INKS,v.pat)) return false;
+  const unit=Math.max(1,Math.round(w/(116*s))), a=w/unit, b=a*0.74;
+  const accent=Math.abs(wLum(v.c)-wLum(v.c2))<0.035 ? wInk(v.c) : v.c2;
+  g.save();g.strokeStyle=g.fillStyle=accent;g.lineJoin='round';
+  for(let y=-b,j=0;y<h+b;y+=b,j++) for(let x=-a;x<w+a;x+=a){
+    g.save(); g.translate(x,y);g.scale(a,b);
+    const line=(p,d,alpha)=>{g.lineWidth=d;g.globalAlpha=alpha;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();};
+    if(v.pat==='relay'){
+      if(j%3===0){line([[0,.15],[.5,.5],[1,.15]],.18,.85);line([[0,.43],[.5,.78],[1,.43]],.035,.9);}
+    }else if(v.pat==='lattice'){
+      line([[0,.5],[.5,0],[1,.5],[.5,1],[0,.5]],.022,.55);
+      line([[.41,.5],[.5,.35],[.59,.5],[.5,.65],[.41,.5]],.036,.84);
+    }else if(v.pat==='echo'){
+      if(j%2)g.translate(.5,0);for(let k=0;k<4;k++){g.globalAlpha=.35+.14*k;g.lineWidth=.025;g.beginPath();g.arc(.5,.99,.46-.10*k,Math.PI,2*Math.PI);g.stroke();}
+    }else if(v.pat==='neon'){
+      line([[0,.6],[.22,.6],[.35,.3],[.43,.74],[.54,.02],[.63,.6],[1,.6]],.058,j%3===0?.84:.17);
+    }else if(v.pat==='shard'){
+      g.globalAlpha=(j%2?.18:.5);g.beginPath();g.moveTo(.03,.92);g.lineTo(.85,.12);g.lineTo(.4,.87);g.fill();
+      line([[.43,.9],[.87,.12],[.95,.45]],.04,.6);
+    }else{
+      for(let k=0;k<5;k++){const u=k*.2+j;g.globalAlpha=k===2?.74:.33;g.lineWidth=k===2?.022:.013;g.beginPath();g.moveTo(0,k*.2);g.bezierCurveTo(.29,Math.sin(u)*.5+.1,.54,k*.22+.35,1,k*.2);g.stroke();}
+    }
+    g.restore();
+  }
+  g.restore();return true;
+}
+// A sewn chest patch and a large stamped back, mapped in centimetres.
+function bellBadge(g,v,D,X,Z) {
+  for(const back of [false,true]){
+    const t=back?1:.40;g.save();g.translate(X(back?.75:.32),Z(back?131:134));g.scale(t*1024/D.circ,t*1024/D.circ);
+    g.fillStyle='#10131d';g.fillRect(-12,-6,24,12);g.strokeStyle=v.c2;g.lineWidth=.34;g.strokeRect(-11.6,-5.6,23.2,11.2);
+    g.fillStyle='#fff6e4';g.font='900 italic 6px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(v.mark,0,-.65,20);
+    g.fillStyle=v.c2;g.fillRect(-8,3,16,.6);g.restore();
+  }
+}
 /* ───────── fighter ───────── */
 // scratch for the per-frame fighter code (walk, ik, pose, plantFeet, armClear): nothing there allocates
 const _walkQ = [], _ik1 = new Quat(), _ik2 = new Quat(), _ik3 = new Quat(), _po1 = new V3(), _po2 = new V3(), _po3 = new V3(), _po4 = new V3(), _poq1 = new Quat(), _poq2 = new Quat();
@@ -6726,7 +7002,7 @@ class Fighter {
     for (const k of PN) { const cl2 = T.clips2[k] || (T.clips2[k] = T.clips[k].clone()); this.inst[k] = [T.clips[k], cl2].map(c => { const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.wA.set(a, 0); return a; }); this.act[k] = this.inst[k][0]; this.w[k] = 0; }
 
     // bk: the guard recoil — a stiff, well-damped spring that carries the gloves back after a shot lands on them (issue 41)
-    this.sp = { hp: new Spring(170, 7), hy: new Spring(150, 8), hr: new Spring(170, 7), sp: new Spring(90, 8), sr: new Spring(90, 8), hz: new Spring(120, 13), bk: new Spring(900, 34) };
+    this.sp = { hp: new Spring(170, 7), hy: new Spring(150, 8), hr: new Spring(170, 7), sp: new Spring(90, 8), sr: new Spring(90, 8), hz: new Spring(120, 13), bk: new Spring(900, 34), land: new Spring(510, 24), counter: new Spring(310, 23) };
     this.jp = Array.from({ length: 17 }, () => new V3()); this.jo = Array.from({ length: 17 }, () => new V3()); this.jdt = 1 / 60;
     this.headNow = new V3(0, 1.6, 0); this.headNeutral = new V3(0, 1.6, 0); this.aimV = new V3(); this.aimTarget = null; this.aimW = 0; this.aimArm = 'L';
     this.rag = new Ragdoll(this); this.face = new Face(this); this.ph = rr() * 6; this.speed = 1.5; this.simReset = true; this.rootZ = 1;
@@ -7143,6 +7419,11 @@ class Fighter {
   retarget() {
     this.src.updateMatrixWorld(true);
     for (const p of this.pairs) { p.S.getWorldQuaternion(p.tw); p.tw.multiply(p.qsRestInv).multiply(p.R0).multiply(p.qcRest); }
+    // The source animation maps Hips to CC_Base_Hip, not to its Pelvis
+    // helper. Leaving last frame's procedural yaw on this unmapped bone
+    // accumulates over a combo and corkscrews the waistband and thighs.
+    const pelvis=this.bones.CC_Base_Pelvis;
+    if(pelvis && !this.pairBy.has(pelvis)) pelvis.quaternion.copy(this.bindQ.get(pelvis));
     this.walk(this.boneRoot, this.rootQ0);
     this.hipModel.setFromMatrixPosition(this.srcHip.matrixWorld).multiplyScalar(this.hipRatio); this.hipModel.z = Math.min(this.hipModel.z * this.rootZ, 0.36);
     this.setHip(this.hipModel);
@@ -7282,28 +7563,35 @@ class Fighter {
     // #87 (05b_motion.js): the punch's drive from the legs, the stance rhythm
     const FP = formPunch(this, _fmP), RY = formRhythm(this, dz, _fmR); this.heelUp = FP.heel;
     const s = this.sp; let live = duck + lean + Math.abs(slip) + guardW + dz + FP.any + Math.abs(RY.y) + Math.abs(RY.z);   // s.bk (the recoil) also feeds live below
-    for (const k in s) { const q = s[k]; if (dt > 0) { const n = dt > 0.02 ? 2 : 1; for (let i = 0; i < n; i++) q.step(dt / n); } live += Math.abs(q.x) + Math.abs(q.v) * 0.01; }
+    for (const k in s) { const q = s[k]; if (dt > 0) q.step(dt); live += Math.abs(q.x) + Math.abs(q.v) * 0.01; }
     const B = this.bones;
     if (live > 1e-4) {
       const fL = B.CC_Base_L_Foot, fR = B.CC_Base_R_Foot;
       const tL = this.mpos(fL, _po1), tR = this.mpos(fR, _po2), qL = this.mquat(fL, _poq1), qR = this.mquat(fR, _poq2);
       // R-12: out of a dodge the hips sit down at most STANCE.restDrop (guard + shell + daze + rubber legs used to stack to ~0.2 m)
-      const drop = -0.26 * duck - 0.04 * lean - (0.05 + FORM.slipDrop) * Math.abs(slip) - 0.06 * this.blockW - 0.07 * dz + 0.015 * sw2 + RY.y;
+      const drop = -0.26 * duck - 0.04 * lean - (0.05 + FORM.slipDrop) * Math.abs(slip) - 0.06 * this.blockW - 0.07 * dz + 0.015 * sw2 + RY.y + FP.load + clamp(s.land.x,-0.016,0.004);
       _v1.copy(this.hipModel); _v1.y = formHipY(this, _v1.y, FP, dt);
       this.setHip(_v1.add(_v2.set(0.09 * slip + 0.03 * sw, this.dodge ? drop : Math.max(drop, -STANCE.restDrop), -0.11 * duck - 0.13 * lean + clamp(s.hz.x, -0.12, 0.12) + RY.z + FP.fwd)));
       // #87: the hips turn into a punch (the legs follow by IK below, the feet stay planted)
       if (B.CC_Base_Pelvis && FP.yaw) this.rot(B.CC_Base_Pelvis, 0, 0.45 * FP.yaw, 0);
       // a shot on the guard rocks the trunk back behind the gloves (the recoil spring), on top of the standing reactions
-      this.rot(B.CC_Base_Waist, 0.22 * duck - 0.20 * lean + 0.06 * this.blockW + 0.4 * s.sp.x + 0.07 * sw2 - 0.5 * rc + FORM.slipBend * Math.abs(slip) + 0.6 * FP.pitch, 0.55 * FP.yaw + RY.yaw, 0.4 * s.sr.x - 0.2 * slip - 0.12 * sw);
+      this.rot(B.CC_Base_Waist, 0.22 * duck - 0.20 * lean + 0.06 * this.blockW + 0.4 * s.sp.x + 0.07 * sw2 - 0.5 * rc + FORM.slipBend * Math.abs(slip) + 0.6 * FP.pitch, 0.55 * FP.yaw + RY.yaw + clamp(s.counter.x,-0.038,0.038), 0.4 * s.sr.x - 0.2 * slip - 0.12 * sw);
       this.rot(B.CC_Base_Spine01, 0.16 * duck - 0.18 * lean + 0.08 * this.blockW - 0.7 * rc + 0.4 * FP.pitch, 0.45 * FP.yaw, -0.14 * slip);
       // issue 90: no nose-dive into a punch — the waist takes back the chest's pitch above FORM.pitchMax
       if (FORM.on && FP.any > 0.01) { const ex = chestPitch(this) - FORM.pitchMax; if (ex > 0) this.rot(B.CC_Base_Waist, -ex * Math.min(1, FP.any), 0, 0); }
       this.rot(B.CC_Base_Spine02, 0.10 * duck - 0.14 * lean + 0.6 * s.sp.x - 0.9 * rc, 0, 0.6 * s.sr.x - 0.1 * slip - 0.06 * sw);
-      this.rot(B.CC_Base_NeckTwist01, -0.25 * duck + 0.2 * lean + 0.45 * s.hp.x - 0.3 * rc - 0.6 * chin, 0.4 * s.hy.x, 0.45 * s.hr.x);
+      this.rot(B.CC_Base_NeckTwist01, -0.25 * duck + 0.2 * lean + 0.45 * s.hp.x - 0.3 * rc - 0.6 * chin, 0.4 * s.hy.x - RY.yaw*0.42 - s.counter.x*0.5, 0.45 * s.hr.x);
       // shaking it off: a hard one landed, half a second later the head shakes (5–6 Hz, three swings) — "I'm fine"
       const sk = G.t - (this.shakeT ?? -9), shake = sk > 0.35 && sk < 1.0 ? 0.16 * Math.sin((sk - 0.35) * 34) * (1 - (sk - 0.35) / 0.65) : 0;
       // the chin tucks a little in the high guard and nods back on the recoil — with the guard lift above, the eyes stay on the opponent
       this.rot(this.head, s.hp.x + 0.12 * dz + 0.03 * this.blockW - 0.6 * rc - 0.4 * chin + (FORM.on ? FORM.chin * (1 - Math.min(1, FP.any)) * (1 - this.blockW) * (1 - Math.min(1, dz)) : 0), s.hy.x + shake, s.hr.x + 0.15 * sw);
+      // Breathing is staggered across shoulders and guard; never move the
+      // punching hand at contact or shift the planted feet.
+      for (const side of ['L','R']) {
+        const shoulder=B['CC_Base_'+side+'_Clavicle'];
+        const direction=side==='L'?1:-1;
+        if(shoulder) this.rot(shoulder,0,0,direction*(RY.breath+FP.coil*direction));
+      }
       // shoulders come up round the tucked chin — a symmetric, mirrored lift of the shoulder girdle
       if (this.blockW > 0.02) for (const S of ['L', 'R']) {
         const cl = B[`CC_Base_${S}_Clavicle`]; if (cl) this.rot(cl, 0, 0, (S === 'L' ? 1 : -1) * 0.055 * this.blockW);
@@ -7333,6 +7621,11 @@ class Fighter {
       g.x += side * 0.27 * fly; g.y -= 0.17 * fly; g.z -= 0.05 * fly;   // broken: flung out to the sides
       const W = Math.max(guardW, stW);
       if (stW > guardW) g.lerp(_fmS.fromArray(S === 'L' ? FORM.lead : FORM.rear).add(hc), 1 - guardW / W);   // the stance guard under the block (the block alone at guardW = 1)
+      if(stW>0) {
+        const drift=stW*(1-this.blockW);
+        g.y+=drift*(RY.breath*0.48+side*RY.yaw*.078);
+        g.z+=drift*side*RY.survey;
+      }
       hand.lerp(g, W).add(_v5.set(0, (-0.2 * dz - 0.11 * tiredSag - 0.34 * stareDown) * (1 - guardW), 0.03 * dz - 0.03 * tiredSag - 0.06 * stareDown));   // dazed or out of breath: the hands come down
       const A = B[`CC_Base_${S}_Upperarm`], Fn = B[`CC_Base_${S}_Forearm`];
       // elbow hint: down at the ribs, a little in and forward of the shoulder; the forearm ends up vertical
@@ -7464,14 +7757,25 @@ class Fighter {
       const pinned = _v4; let dY = 0, hl = false;   // the ankle's target (world) and how far the foot is turned off its animated heading (about y); hl: #87 heel lift
       if (st) {   // stepping: the foot travels from where it stood to where it should stand, lifting off the canvas on the way
         // R-12: the foot comes off the canvas first and only then travels (it used to skate the first few cm at floor height)
-        st.t += dt / st.T; const k = sstep(STANCE.liftT, GAIT.land, Math.min(1, st.t)), lift = 0.055 * Math.pow(Math.sin(Math.PI * Math.min(1, st.t)), 0.6);
+        st.t += dt / st.T;
+        const phase=Math.min(1,st.t), k=sstep(STANCE.liftT,GAIT.land,phase);
+        // Keep a 55 mm base arc for toe clearance even on short lateral pivots.
+        if(st.arc==null) st.arc=clamp(st.from.distanceTo(D[i])*0.065+0.048,0.055,0.074);
+        const arc=phase+.012*Math.sin(Math.PI*phase);
+        const lift=st.arc*Math.pow(Math.max(0,Math.sin(Math.PI*arc)),.56);
         // #83: the spot is fixed once the foot has got there (GAIT.land of the step) — it comes down onto it, it does not chase the
         // moving spot over the last few millimetres above the canvas (it slid ~2 cm a frame into the stance at full speed)
         if (st.t >= GAIT.land && !st.to) st.to = D[i].clone();
         const to = st.to || D[i];
         pinned.copy(st.from).lerp(to, k); pinned.y = N[i].y + lift; pinned.applyMatrix4(ARENA.matrixWorld);
         dY = st.d0 * (1 - k);   // #83: the heading it had on the canvas turns back to the animation's in the air
-        if (st.t >= 1) { F[S].copy(to); F[sK] = null; F[BK[i]] = null; }
+        if (st.t >= 1) {
+          if(!cel && G.state==='fight'){
+            const plant=clamp(st.arc/.055,0.4,1.2);
+            this.sp.land.v=clamp(this.sp.land.v-.28*plant,-.53,.2);
+            this.sp.counter.v=clamp(this.sp.counter.v+(i?1:-1)*.61*plant,-.95,.95);
+          }
+          F[S].copy(to); F[sK] = null; F[BK[i]] = null; }
       } else {   // #83 planted: the ball stays where it came down; the ankle hangs off it as animated, turned with the canvas
         const o = X.o.subVectors(Bw[i], W[i]);   // ankle → ball as the animation has it (world)
         if (!F[BK[i]]) { F[BK[i]] = ringPt(_pf3.copy(F[S]).applyMatrix4(ARENA.matrixWorld).add(o), new V3()); F[YK[i]] = ry; }
@@ -7752,9 +8056,17 @@ function fistMin(F) {
 /* punch envelope of each arm and the leg drive, once per pose(): w = the punch clip's weight (rises in 0.08 s, fades 0.24 s after the
    release), times how far the clip is from its start to the impact */
 function formPunch(F, o) {
+  o.coil=0; o.load=0;
   o.L = 0; o.R = 0; o.yaw = 0; o.fwd = 0; o.heel = 0; o.pitch = 0; o.any = 0; o.lift = 0;
   if (!FORM.on) return o;
   for (const n of PN) { const w = F.w[n]; if (!(w > 0.001)) continue; const P = PUNCH[n], a = F.act[n]; o[P.arm] += w; o.any += w;
+    // Each clip loads a different amount of weight, releases it by the
+    // original clip contact marker, then settles. Preserve exact hit windows.
+    const phase=clamp((a.time-P.start)/Math.max(.01,P.impact-P.start),0,1);
+    const preload=w*sstep(0,.37,phase)*(1-sstep(.37,.92,phase));
+    const depth=P.type==='upper'?.026:P.type==='hook'?.015:n==='jab'?.004:.012;
+    o.load-=depth*preload;
+    o.coil+=(P.arm==='L'?1:-1)*preload*(P.type==='hook'?.062:.034);
     const e = w * sstep(P.start, P.impact, a.time), D = FORM.P[n]; o.lift += e * (FORM.lift[n] || 0); if (!D) continue;
     o.yaw += e * D[0] * FORM.pk; o.fwd += e * D[1] * FORM.pk; o.heel += e * D[2]; o.pitch += e * D[3]; }
   o.any = Math.min(1, o.any); return o;
@@ -7776,12 +8088,19 @@ function chestPitch(F) {
 const _fcQ2 = new Quat();
 /* the stance rhythm at G.t: [hip dip (≤ 0), hip shift along z, trunk yaw]; 0 in a punch, a dodge, a daze, out of the fight */
 function formRhythm(F, dz, o) {
-  o.y = 0; o.z = 0; o.yaw = 0;
+  o.y = 0; o.z = 0; o.yaw = 0; o.breath = 0; o.survey = 0;
   if (!FORM.on) return o;
   const k = (1 - FORM.tiredK * (1 - clamp(F.stamina / 100, 0, 1))) * (1 - Math.min(1, dz)) * (F.dodge ? 0 : 1) * (G.state === 'replay' ? 0 : 1);
   if (k <= 0) return o;
-  const t = G.t * FORM.hz * 2 * Math.PI + (F.ph || 0) * 3;
-  o.y = -FORM.bob * k * (0.5 - 0.5 * Math.cos(t)); o.z = FORM.sway * k * Math.sin(t / 2); o.yaw = FORM.yaw * k * Math.sin(t / 2 + 0.6);
+  const fatigue=1-clamp(F.stamina/100,0,1), shift=F.ph || 0;
+  const t=G.t*FORM.hz*2*Math.PI+shift*3+.19*Math.sin(G.t*2.7+shift);
+  const breath=Math.sin(G.t*3.54+shift)+.26*Math.sin(G.t*7.08+shift);
+  const rest=1-clamp(_fmP.any,0,1);
+  o.breath=.022*breath*(1+.6*fatigue)*rest*k;
+  o.survey=.016*Math.sin(.49*t+.32)*rest*k;
+  const rock=k*(.12+.88*rest);
+  o.y=-FORM.bob*rock*(.5-.5*Math.cos(t))*(1+.27*Math.sin(.5*t));
+  o.z=FORM.sway*rock*Math.sin(t/2); o.yaw=FORM.yaw*rock*Math.sin(t/2+.6);
   return o;
 }
 const _fmP = {}, _fmR = {}, _fmS = new V3(), _fmA = new V3(), _fmM = new THREE.Matrix4(), _fmQ = new Quat();
@@ -7891,7 +8210,7 @@ const FX = (() => {
   const P = new Float32Array(N * 3), Vl = new Float32Array(N * 3), life = new Float32Array(N), size = new Float32Array(N), kind = new Uint8Array(N); let head = 0;
   const m = new M4(), zero = new M4().makeScale(0, 0, 0);
   for (let i = 0; i < N; i++) { mesh.setMatrixAt(i, zero); smesh.setMatrixAt(i, zero); }
-  const slot = (i, k) => { if (life[i] > 0 && kind[i] !== k) (kind[i] ? mesh : smesh).setMatrixAt(i, zero); kind[i] = k; };   // a slot taken over by the other kind: clear it there
+  const slot = (i, k) => { kind[i] = k; };   // a slot taken over by the other kind: clear it there
   const DN = 240, dgeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
   const dmesh = new THREE.InstancedMesh(dgeo, new THREE.MeshStandardMaterial({ color: '#4d0408', roughness: 0.42, envMapIntensity: 0.4, transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), DN);
   dmesh.frustumCulled = false; dmesh.receiveShadow = true; dmesh.matrixAutoUpdate = false; dmesh.visible = false; ARENA.add(dmesh); let dh = 0, live = 0;
@@ -7916,7 +8235,7 @@ const FX = (() => {
   function decal(x, z, r) {
     p3.set(x, 0, z); ARENA.worldToLocal(p3); if (LOC.bound.kind === 'circle' ? Math.hypot(p3.x, p3.z) > LOC.wall.r - 0.05 : Math.abs(p3.x) > 2.75 || Math.abs(p3.z) > 2.75) return;   // only on the fighting floor
     q.setFromAxisAngle(up, rr() * 6.28); s3.set(r * (2.2 + rr() * 3), 1, r * (1.6 + rr() * 2.4)); p3.y = 0.003 + (dh % DN) * 2e-5;
-    dmesh.setMatrixAt(dh % DN, m.compose(p3, q, s3)); dh++; dmesh.instanceMatrix.needsUpdate = true; dmesh.visible = true;
+    dmesh.setMatrixAt(dh % DN, m.compose(p3, q, s3)); dh++; dmesh.count=Math.min(DN,dh); dmesh.instanceMatrix.needsUpdate = true; dmesh.visible = true;
   }
   function emit(pos, dir, sp, spread, k, sz, jit = 0.05) {
     const i = head++ % N, j = 3 * i; slot(i, k);
@@ -7940,15 +8259,29 @@ const FX = (() => {
       if (!live) return; live = 0; let lb = 0, ls = 0;   // nothing in the air: no loop, no buffer upload, no draw call
       for (let i = 0; i < N; i++) {
         if (life[i] <= 0) continue; const j = 3 * i, M = kind[i] ? mesh : smesh;
-        if (dt > 0) { Vl[j + 1] -= 9.81 * dt; const d = 1 - 0.8 * dt; Vl[j] *= d; Vl[j + 2] *= d; P[j] += Vl[j] * dt; P[j + 1] += Vl[j + 1] * dt; P[j + 2] += Vl[j + 2] * dt; life[i] -= dt; }
-        if (P[j + 1] < 0.006 || life[i] <= 0) { if (kind[i] && P[j + 1] < 0.02) decal(P[j], P[j + 2], size[i]); life[i] = 0; M.setMatrixAt(i, zero); continue; }
+        if (dt > 0) {
+          // Integrate only to first ground contact: floor stains no longer overshoot
+          // in slow frames. A lighter spray decelerates more than a heavy drop.
+          const vy=Vl[j+1], h0=Math.max(0,P[j+1]-.006);
+          const hit=h0+vy*dt-4.905*dt*dt<=0;
+          const h=hit?clamp((vy+Math.sqrt(vy*vy+19.62*h0))/9.81,0,dt):dt;
+          const drag=kind[i]?.76:1.38, decay=Math.exp(-drag*h), travel=(1-decay)/drag;
+          P[j]+=Vl[j]*travel; P[j+2]+=Vl[j+2]*travel; Vl[j]*=decay; Vl[j+2]*=decay;
+          P[j+1]=hit?.005:P[j+1]+(vy-4.905*h)*h; Vl[j+1]-=9.81*h; life[i]-=dt;
+        }
+        if (P[j + 1] < 0.006 || life[i] <= 0) { if (kind[i] && P[j + 1] < 0.02) decal(P[j], P[j + 2], size[i]); life[i] = 0; continue; }
         // drops are drawn stretched along their motion (what the eye sees of a fast droplet), round once they slow down
         // (sweat ≤ ×3: thin long streaks of a clear drop read as scratches, not water)
         const s = size[i] * 0.5, vx = Vl[j], vy = Vl[j + 1], vz = Vl[j + 2], sp = Math.hypot(vx, vy, vz), k = Math.min(1 + sp * 0.006 / s, kind[i] ? 5 : 3);
         if (sp > 1e-3) q.setFromUnitVectors(up, s3.set(vx / sp, vy / sp, vz / sp)); else q.identity();
-        M.setMatrixAt(i, m.compose(p3.set(P[j], P[j + 1], P[j + 2]), q, s3.set(s, s * k, s))); live = 1; if (kind[i]) lb = 1; else ls = 1;
+        M.setMatrixAt(kind[i] ? lb++ : ls++, m.compose(p3.set(P[j], P[j + 1], P[j + 2]), q, s3.set(s, s * k, s))); live = 1;
       }
-      mesh.instanceMatrix.needsUpdate = true; smesh.instanceMatrix.needsUpdate = true; mesh.visible = !!lb; smesh.visible = !!ls;
+      // Compact live particles per material instead of submitting 380 spheres
+      // of each kind, including dead slots, for a single drop.
+      mesh.count = lb; smesh.count = ls;
+      if(lb)mesh.instanceMatrix.needsUpdate=true;
+      if(ls)smesh.instanceMatrix.needsUpdate=true;
+      mesh.visible = !!lb; smesh.visible = !!ls;
     },
     // R-04: the contact flash (resolveHit / followHit, the replay, the P2P guest); drawn on top, nudged 8 cm towards the camera
     flash(pos, dir, power, blocked) {
@@ -8492,7 +8825,11 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
   if (win) G.wins++; else G.losses++;
   let t = '', pts = 0;
   if (G.mode === 'story') { const ch = storyCh();   // issue 51: a story chapter — clear it, the purse is in purse(), the outro comes after the replay
-    if (win) { storyClear(); pts = ch.pts ?? 2; t = `глава «${ch.title}» пройдена`; }
+    G.storyWin = win;
+    if (win) {
+      const first = storyDone() <= G.story;
+      if (ch.gift && ITEMS[ch.gift] && !itemOwned(ch.gift)) { PROF.own[ch.gift] = 1; G.storyGift = ch.gift; }
+      storyClear(); pts = first ? (ch.pts ?? 2) : 0; t = `глава «${ch.title}» пройдена`; }
     else t = `глава «${ch.title}» не пройдена — попробуй ещё`;
   } else if (G.mode === 'career') {
     if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
@@ -10814,7 +11151,7 @@ const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 
 let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9 };
 const resMax = () => TOUCH ? GFX.h : Math.min(GFX.h, VH * Math.max(1, window.devicePixelRatio || 1));   // the tallest frame this preset gives on this screen
 function applyRes() {
-  const dpr = window.devicePixelRatio || 1, pr = TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
+  const dpr = window.devicePixelRatio || 1, pr = TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr, GFX.h/Math.max(1,VH), Math.sqrt((GFX.mobileFilm ? 880000 : 5000000)/Math.max(1,VW*VH))) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(VW, VH, false); composer.setSize(VW, VH);
 }
 /* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset itself.
@@ -11654,6 +11991,14 @@ function locApply(L) {
   const li = L.light; scene.background.set(li.bg); scene.fog.color.set(li.fog[0]); scene.fog.near = li.fog[1]; scene.fog.far = li.fog[2]; renderer.toneMappingExposure = li.exposure;
   hemi.color.set(li.hemi[0]); hemi.groundColor.set(li.hemi[1]); hemi.intensity = li.hemi[2];
   for (const [l, v] of [[key, li.key], [rim, li.rim], [rim2, li.rim2], [fill, li.fill]]) { l.color.set(v[0]); l.intensity = v[1]; }
+  // Arena and practice hall: a cool rim from the stands and a warmer
+  // return on the opposite shoulder. Reset from location data above, so
+  // switching rooms never multiplies intensity a second time.
+  if(L.id==='gym'||L.id==='boxgym'){
+    rim.color.set('#82c9ff');rim.intensity*=1.26;
+    rim2.color.set('#ff9464');rim2.intensity*=1.15;fill.intensity*=.85;
+    key.color.set('#ffecd7'); hemi.groundColor.set('#322435');
+  }
   gfxLights(GFX.level);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
   if (was !== L) FX.clearFloor();   // floor stains belong to the floor they fell on
   sfx.place(L.id);   // its ambience and the echo of its walls (06_fx_sound.js)
@@ -11734,8 +12079,15 @@ Object.assign(LOCS.gym, {
       boards.forEach(([bg, ink, txt], i) => { const x = i * pw;
         c.fillStyle = bg; c.fillRect(x, 0, pw, bh); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, 0, 5, bh); c.fillRect(x + pw - 5, 0, 5, bh); c.fillRect(x, bh - 26, pw, 26);
         c.fillStyle = ink; c.globalAlpha = 0.5; c.fillRect(x + 22, 30, pw - 44, 5); c.fillRect(x + 22, bh - 62, pw - 44, 5); c.globalAlpha = 0.92;
-        c.font = font(150); c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = c.measureText(txt).width, k = Math.min(1, (pw - 60) / tw);
-        c.save(); c.translate(x + pw / 2, bh * 0.47); c.scale(k, Math.min(1.25, 1 / Math.max(k, 0.6))); c.fillText(txt, 0, 0); c.restore(); c.globalAlpha = 1; });
+        c.font = font(108); c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = c.measureText(txt).width, k = Math.min(1, (pw - 60) / tw);
+        c.save(); c.translate(x + pw / 2, bh * 0.47); c.scale(k, 0.93); c.fillText(txt, 0, 0); c.restore(); c.globalAlpha = 1;
+        // Backlit fascia. Keep the horizon dark, not a white stripe behind
+        // the fighters. The LED dots are baked once, not screen-space noise.
+        c.fillStyle='rgba(4,8,18,.35)'; c.fillRect(x,0,pw,bh);
+        c.fillStyle=i%2?'#ff754c':'#69caff';
+        for(let j=0;j<13;j++)c.fillRect(x+22+j*(pw-42)/13,12,(pw-42)/13-4,6);
+        for(let v=0;v<bh;v+=7){c.fillStyle='rgba(0,0,0,.13)';c.fillRect(x,v,pw,2);}
+        const glow=c.createLinearGradient(0,0,0,bh);glow.addColorStop(0,i%2?'#ff59234a':'#347bd445');glow.addColorStop(.5,'#090c1500');glow.addColorStop(1,'#020414a0');c.fillStyle=glow;c.fillRect(x,0,pw,bh); });
       for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(0,0,0,${R() * 0.22})`; c.fillRect(R() * w, R() * bh, 1 + R() * 3, 1 + R() * 2); }
       c.fillStyle = '#040506'; c.fillRect(0, bh, w, h - bh);
     });
@@ -11828,7 +12180,7 @@ Object.assign(LOCS.gym, {
       for (let i = 0; i < 150; i++) { const x = N() * w, y = N() * h, r = 8 + N() * 44, a = 0.05 + N() * 0.16; for (const [ox, oy] of [[0, 0], [-w, 0], [0, -h], [-w, -h], [w, 0], [0, h]]) { const gr = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r); } } });
     noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.colorSpace = THREE.NoColorSpace;
     this.uF = { value: new THREE.Vector4(1, 1, 1, 1) };
-    this.cone = staticMesh(geoMerge(coneG), new THREE.ShaderMaterial({ uniforms: { uN: { value: noise }, uT: CROWD.u.uT, uCol: { value: new THREE.Color('#ffe6c4') }, uK: { value: 0.18 }, uF: this.uF },   // uK by eye: 0.11 is not seen behind the fighters, 0.32 veils the whole frame
+    this.cone = staticMesh(geoMerge(coneG), new THREE.ShaderMaterial({ uniforms: { uN: { value: noise }, uT: CROWD.u.uT, uCol: { value: new THREE.Color('#c4deff') }, uK: { value: 0.103 }, uF: this.uF },   // uK by eye: 0.11 is not seen behind the fighters, 0.32 veils the whole frame
       vertexShader: GYM_BEAM_VS, fragmentShader: GYM_BEAM_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.cone.renderOrder = 4; g.add(this.cone);
     yield 'rig';
@@ -14023,9 +14375,9 @@ LOCS.bar = {
    The CPU only keeps a few numbers per person (excitement, head yaw, recoil, fade, wince, awe) and packs the visible ones: the crowd
    is split into sectors that are frustum-culled, and whoever stands between the camera and the fighters is dissolved (dither).
    Density follows GFX.crowd (0.4 on low, 0.7 on medium, all on high), and the rank sort drops the far rows first. Stage 2 (#47):
-   below high the whole figure also switches to a reduced 918-triangle index (crowdLowIdx), and on low uStill freezes the idle
+   below high the whole figure also switches to a reduced trimmed index (crowdLowIdx), and on low uStill freezes the idle
    vertex animation while poses and reactions still come from iDyn. Reactions come from EVT (07_state_replay_hits.js). */
-const CROWD = { u: { uT: { value: 0 }, uMood: { value: 0.15 }, uPose: { value: null }, uStill: { value: 0 } }, geo: null, lowIdx: null, mat: null, blobMat: null, blobs: [], mood: 0.15, heat: 0, fill: 1 };   // fill: the share of the crowd that came (a career fight sets it, startFight); lowIdx: the reduced figure's index (#47)
+const CROWD = { u: { uT: { value: 0 }, uMood: { value: 0.15 }, uBeat: { value: 0 }, uWatch: { value: 0 }, uPose: { value: null }, uStill: { value: 0 } }, geo: null, lowIdx: null, mat: null, blobMat: null, blobs: [], mood: 0.15, heat: 0, fill: 1 };   // fill: the share of the crowd that came (a career fight sets it, startFight); lowIdx: the reduced figure's index (#47)
 // bits of the instance mask (bit n ↔ accessory number n in the geometry; BUZZ, OPEN and BALA only repaint faces)
 const CW_HAIR = 2, CW_CAP = 4, CW_HOOD = 8, CW_BALA = 16, CW_SKULL = 32, CW_PHONE = 64, CW_CRATE = 128, CW_BUZZ = 256, CW_AFRO = 512, CW_BUN = 1024, CW_BEANIE = 2048, CW_HOODDN = 4096, CW_OPEN = 8192;
 const CROWD_LOOK = {
@@ -14198,12 +14550,12 @@ function crowdGeo() {
    (hair, afro, bun, cap, beanie, hood, balaclava sockets, phone, crate); the shader collapses the ones a person does not wear
    into degenerate triangles, but they are still submitted. Keep only the always-drawn body (832 tris), brows / mouth (6),
    short hair (68, the most common head) and the crate under the back rows (12 — without it they would float): 918 tris.
-   Same attributes and same vertex shader, so colours, poses and reactions are unchanged. */
+   Retain phones and caps too: previously their wearers filmed with empty hands or looked bald. Same attributes and shader. */
 function crowdLowIdx(base) {
   const src = base.index.array, ap = base.attributes.aP.array, keep = [];
   for (let i = 0; i < src.length; i += 3) {
     const a = ap[src[i] * 4 + 1];
-    if (a === 0 || a === -4 || a === 1 || a === 7) keep.push(src[i], src[i + 1], src[i + 2]);
+    if (a === 0 || a === -4 || a === 1 || a === 7 || a === 6 || a === 2) keep.push(src[i], src[i + 1], src[i + 2]);
   }
   return new src.constructor(keep);
 }
@@ -14211,7 +14563,7 @@ function crowdLowIdx(base) {
 const CROWD_VP = /* glsl */`
 #ifdef USE_INSTANCING
 attribute vec4 aP, aQ, iVar, iVar2, iDyn, iCol, iCol2; attribute vec2 iDyn2;
-uniform float uT, uMood, uStill; uniform vec4 uPose[${CW_POSES.length * 3}];
+uniform float uT, uMood, uStill, uBeat, uWatch; uniform vec4 uPose[${CW_POSES.length * 3}];
 vec3 cwRx(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, p.y * c + p.z * s, p.z * c - p.y * s); }   // a > 0: a hanging arm swings forward, an upright trunk leans back
 vec3 cwRy(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); }
 vec3 cwRz(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
@@ -14232,10 +14584,16 @@ if (iVar.x > 2.5) {
   float h1 = fract(ph * 7.31), h2 = fract(ph * 13.77), h3 = fract(ph * 29.3), h4 = fract(ph * 53.9);
   float tee = step(31.5, iVar.z), pose = iVar.z - 32.0 * tee, mir = step(0.5, iVar2.w), wdir = 1.0 - 2.0 * mir;
   float accN = abs(aP.y), bit = accN < 0.5 ? 1.0 : cwBit(iVar.y, accN), show = aP.y < -0.5 ? 1.0 - bit : bit;
+  // Anticipation spreads across blocks of seats, not 60 perfectly
+  // synchronised extras. The referee count gives the stands a common beat.
+  float sector=instanceMatrix[3].x*.57+instanceMatrix[3].z*.31;
+  float chant=uBeat*(.65+.35*cos(sector+ph));
+  float listen=uWatch*min(1.,.62+.38*cos(sector-.7*t));
+  ex=max(ex,chant*.76);
   // the pose: base ↔ own gesture on a personal rhythm (more often when the crowd is hot), the cheer reaction, awe, wince
   float g = smoothstep(0.5, 0.75, 0.5 + 0.5 * sin(t * (0.22 + 0.3 * h2) + ph * 60.0) + (uMood - 0.4) * 0.4);
   int i0 = int(pose + 0.5) * 3, i1 = int(iVar2.z + 0.5) * 3, i2 = (${CW_ID['c-wave']} + int(h3 * 4.999)) * 3;
-  float wc = smoothstep(0.0, 0.4, iDyn.x);   // a man who cheers at all goes into his reaction pose all the way; how hard he shakes follows the excitement
+  float wc = smoothstep(0.0, 0.4, max(iDyn.x,chant*.8));   // a man who cheers at all goes into his reaction pose all the way; how hard he shakes follows the excitement
   vec3 wk = vec3((1.0 - wc) * (1.0 - g), (1.0 - wc) * g, wc), kind = vec3(uPose[i0 + 2].w, uPose[i1 + 2].w, uPose[i2 + 2].w); float calm = (1.0 - aw) * (1.0 - wn);
   vec4 PL = uPose[i0] * wk.x + uPose[i1] * wk.y + uPose[i2] * wk.z, PR = uPose[i0 + 1] * wk.x + uPose[i1 + 1] * wk.y + uPose[i2 + 1] * wk.z, PB = uPose[i0 + 2] * wk.x + uPose[i1 + 2] * wk.y + uPose[i2 + 2] * wk.z;
   PL = mix(mix(PL, uPose[${CW_ID.awe * 3}], aw), uPose[${CW_ID.wince * 3}], wn); PR = mix(mix(PR, uPose[${CW_ID.awe * 3 + 1}], aw), uPose[${CW_ID.wince * 3 + 1}], wn); PB = mix(mix(PB, uPose[${CW_ID.awe * 3 + 2}], aw), uPose[${CW_ID.wince * 3 + 2}], wn);
@@ -14244,6 +14602,7 @@ if (iVar.x > 2.5) {
   float aClap = CWK(1.0), aShout = CWK(2.0), aPump = CWK(3.0), aFilm = CWK(4.0), aJump = CWK(7.0), aWave = CWK(5.0) + aJump, live = 0.55 + 0.45 * mix(uMood, 1.0, ex);
   float w = t * (6.0 + 3.0 * h2) + ph * 40.0, hop = sin(t * (7.0 + 2.0 * h1) + ph * 17.0), slow = sin(t * (0.25 + 0.2 * h4) + ph * 20.0);
   float bx = 1.0 + 0.08 * iVar2.x, cr = PB.x + aJump * 0.22 * max(0.0, -hop), crB = 0.6 * cr;
+  PB.y-=listen*(.11+.1*h3); cr+=listen*.16;
   float jump = (ex * (0.012 + 0.03 * h2) + aJump * (0.1 + 0.08 * h2)) * max(0.0, hop) * calm;
   // build: thicker / thinner clothes, belly, shoulders
   if (ch > 0.5 && (sl > 0.5 && sl < 2.5 || sl > 4.5 && sl < 5.5 || sl > 7.5 && sl < 8.5)) cwP += normal * iVar2.x * 0.009;
@@ -14267,6 +14626,17 @@ if (iVar.x > 2.5) {
     cwP = E + cwRx(cwP - E, e); cwN = cwRx(cwN, e);
     cwP = S + cwRz(cwRx(cwRy(cwP - S, -side * A.z * sw), A.x * sw), side * A.w * sw); cwN = cwRz(cwRx(cwRy(cwN, -side * A.z * sw), A.x * sw), side * A.w * sw);
   } else if (ch > 1.5) {   // head: to the action, glances, thrown back in a shout, turned away in a wince
+    // Change the silhouette of the jaw / brows through a shout,
+    // blink and recoil. All attachments move in the same rest frame.
+    float shout=clamp(.88*ex+.67*aShout+.57*aw,0.,1.);
+    float blink=max(wn,smoothstep(.983,1.,fract(t*(.19+.08*h1)+ph)));
+    if(sl>10.5 && sl<11.5){
+      cwP.y=1.5745+(cwP.y-1.5745)*(1.+2.45*shout)-.005*shout;
+      cwP.x*=1.+.16*shout;
+    }else if(sl>11.5){cwP.y+=.007*aw-.004*wn+.004*shout;}
+    else if(sl>3.5 && sl<4.5){cwP.y=mix(cwP.y,1.648,blink*.95);}
+    else if(position.y<1.6 && position.z>0.02)cwP.y-=shout*.008;
+    cwP.x*=.97+.09*h1;
     vec3 N = vec3(0.0, 1.5, -0.01); float yaw = iDyn.y * 0.65 + 0.22 * sin(t * (0.3 + 0.3 * h1) + ph * 50.0) * (1.0 - ex) + wn * wdir * 0.6;
     float pit = 0.05 * sin(t * 0.7 + h2 * 6.0) + 0.2 * ex * calm + aShout * (0.16 + 0.05 * sin(t * 3.1 + ph * 11.0)) - PB.y * 0.75 - wn * 0.3 + aw * 0.1;
     cwP = N + cwRy(cwRx(cwP - N, pit * aQ.x), yaw * aQ.x) * (1.0 + 0.07 * aQ.x); cwN = cwRy(cwRx(cwN, pit * aQ.x), yaw * aQ.x);
@@ -14298,8 +14668,15 @@ if (iVar.x > 2.5) {
   else if (sl < 8.5) { cc = mix(top, cwCol(iCol2.x), cwBit(iVar.y, 13.0)); cloth = 1.0; }
   else if (sl < 9.5) { cc = hair; cloth = 0.5; }
   else if (sl < 10.5) cc = cwCol(iCol2.z);
-  else if (sl < 11.5) cc = skin * vec3(0.66, 0.44, 0.42);
+  else if (sl < 11.5) cc = mix(skin * vec3(0.55, 0.31, 0.27),vec3(.025,.008,.012),max(ex,aShout));
   else cc = mix(hair, skin, 0.2) * 0.75;
+  // Let the eye go to the boxers first. Coloured house lights wrap
+  // around the stands, with isolated team stripes on the outer layer.
+  if ((sl>0.5 && sl<1.5 || sl>7.5 && sl<8.5) && h1>.66){
+    float band=1.-smoothstep(.019,.028,abs(position.y-1.32+.12*position.x));
+    cc=mix(cc,h3>.5?vec3(.68,.24,.05):vec3(.28,.48,.79),.65*band);
+  }
+  cc*=mix(vec3(.56,.65,.82),vec3(.78,.60,.52),smoothstep(-.9,.9,sin(sector)));
   vColor = cc * mix(0.6, 1.0, smoothstep(0.0, 1.4, position.y)) * aQ.z; vCl = cloth; vObj = position + ph * 7.0;
   #endif
   if (sl > 6.5 && sl < 7.5) vEm = vec3(16.0) * step(0.995 - 0.03 * ex, fract(sin(floor(t * 12.0) * 12.9898 + ph * 78.233) * 43758.5453));
@@ -14424,7 +14801,7 @@ function makeCrowd(o = {}) {
   for (const k of ['position', 'normal', 'color', 'aP', 'aQ']) geo.setAttribute(k, base.attributes[k]);
   geo.setIndex(base.index);
   if (!CROWD.lowIdx) CROWD.lowIdx = new THREE.BufferAttribute(crowdLowIdx(base), 1);
-  let lod = '';   // #47: 'lod' = the 918-tri figure on low / medium, 'full' = 1200 tris above them
+  let lod = '';   // #47: 'lod' = the lightweight figure on low / medium, 'full' = 1200 tris above them
   const ia = (name, sz) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * sz), sz); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const aCol = [ia('iCol', 4), ia('iCol2', 4)], aVar = [ia('iVar', 4), ia('iVar2', 4)], aDyn = ia('iDyn', 4), aDyn2 = ia('iDyn2', 2);
   if (!CROWD.mat) {
@@ -14470,6 +14847,11 @@ function makeCrowd(o = {}) {
       const D = aDyn.array, D2 = aDyn2.array, B = blob.instanceMatrix.array; let n = 0, hash = 0;
       for (let i = 0; i < nAct; i++) {
         const p = ppl[i]; if (!groups[p.g].vis) { p.seen = false; continue; }
+        // Coarse group culling alone still sent spectators behind the
+        // camera down the full articulated shader. Conservatively bound
+        // the raised fists too; leave a margin for an excited row.
+        _cwS.center.set(p.x,p.y+1.13,p.z).applyMatrix4(M); _cwS.radius=1.64;
+        if(!_cwFr.intersectsSphere(_cwS)){p.seen=false;continue;}
         const px = e[0] * p.x + e[8] * p.z + e[12] - cam.x, pz = e[2] * p.x + e[10] * p.z + e[14] - cam.z, s = px * ux + pz * uz;
         const ft = s > -0.6 && s < len - 0.6 ? clamp((Math.abs(px * uz - pz * ux) - 0.7 - Math.max(s, 0) * tH) / 0.4, 0, 1) : 1;
         // anyone within reach of the lens is gone at once: a half-dissolved body right in front of the camera dithers the whole screen
@@ -14510,6 +14892,10 @@ function crowdTick(dt) {
   const tgt = !c ? 0 : s === 'fight' ? 0.42 : s === 'kd' ? 0.7 : s === 'ko' ? 0.85 : s === 'break' ? 0.06 : s === 'replay' ? 0.45 : s === 'rend' ? 0.55 : s === 'intro' || s === 'result' ? 0.3 : 0.14;
   CROWD.heat = Math.max(0, CROWD.heat - dt * 0.25);
   CROWD.mood += (Math.min(1, tgt + CROWD.heat) - CROWD.mood) * (1 - Math.exp(-dt * 1.4));
+  if(s==='menu' || s==='intro'){CROWD.u.uBeat.value=0; CROWD.u.uWatch.value=0;}
+  const suspense=s==='fight' && P1 && P2 ? clamp((38-Math.min(P1.hp,P2.hp))/32,0,1) : s==='kd'?.93:0;
+  CROWD.u.uWatch.value+=(suspense-CROWD.u.uWatch.value)*(1-Math.exp(-dt*3.2));
+  CROWD.u.uBeat.value*=Math.exp(-dt*5.5);
   CROWD.u.uT.value += dt; CROWD.u.uMood.value = CROWD.mood;
   if (c) c.update(dt);
   sfx.crowd(c && s !== 'menu' ? (0.25 + 0.75 * CROWD.mood) * (0.55 + 0.45 * CROWD.fill) : 0);
@@ -14521,7 +14907,10 @@ EVT.on((type, e) => {
   if (type === 'hit') { if (e.blocked) return; CROWD.heat = Math.min(0.4, CROWD.heat + 0.04 + 0.08 * p); if (p > 0.6) { const k = clamp((p - 0.45) * 1.1, 0.2, 0.8); c.cheer(k, e.pos, 0.1); sfx.roar(k * 0.6); } if (p > 0.78) c.cheer(clamp(p, 0, 1), e.pos, 0.3, 2); }
   else if (type === 'kd') { c.cheer(0.9, e.pos, 1.4, 1); sfx.roar(0.8); CROWD.heat = 0.4; }
   else if (type === 'ko') { c.cheer(1, e.pos, 4, 1); sfx.roar(1); CROWD.heat = 0.5; }
-  else if (type === 'count') CROWD.heat = Math.max(CROWD.heat, 0.18 + 0.02 * (e.n || 0));   // (issue 46) the hum rises on every digit
+  else if (type === 'count') {
+    CROWD.u.uBeat.value=.48+.045*(e.n||0);
+    CROWD.heat=Math.max(CROWD.heat,.18+.02*(e.n||0));
+  }   // (issue 46) the hum rises on every digit
   else if (type === 'up') { c.cheer(0.5, e.pos, 0.4); sfx.roar(0.35); }
   else if (type === 'round') { c.cheer(0.4, null, 0.5); sfx.roar(0.3); }
 });
@@ -14818,7 +15207,7 @@ function dragView(el) {
    (shopOpen). Free things (price 0) are in the list as «базовое», career rewards are shown locked with the fight they come from.
    R-21: every card has a 128×128 picture of the thing on the man (thStep, below) and the marks «новое» (available, not yet seen in the
    shop: PROF.seen) and «хватает» (not owned, the cash covers the price). */
-const SHOP = { cat: 'top', pick: null, sel: null, snap: null };
+const SHOP = { sort: 'bell', cat: 'top', pick: null, sel: null, snap: null };
 const SHOP_CATS = [...WCATS, 'hands'];
 const SHOP_HANDS = { yaw: 0.85, zoom: 0.82 };   // the gloves with the man still in his cap: not as close as the creator's VIEW_HANDS
 const shopCur = cat => cat === 'hands' ? (LOOK.hands || 'wraps') : wearGet(LOOK, cat).id;
@@ -14853,7 +15242,9 @@ function shopRender() {
   [...none, ...wearSort(all.filter(i => i.id !== 'none'), SHOP.sort, SHOP.fresh)].forEach((it, i) => {
     const own = it.free || itemOwned(it.id), b = document.createElement('button'); b.type = 'button'; b.className = 'shc' + (own ? ' own' : it.reward ? ' lock' : '');
     b.setAttribute('aria-pressed', String(it.id === cur));
-    const th = document.createElement('i'), k = thKey(cat, it.id), u = TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
+    // Render new garment photos at build time. A phone opening a fresh profile
+    // no longer needs to dress and draw 33 extra off-screen fighters.
+    const th = document.createElement('i'), k = thKey(cat, it.id), u = it.v === 4 ? 'assets/bell-cards/'+it.id+'.webp' : TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
     if (SHOP.fresh && SHOP.fresh.has(it.id)) { const n = document.createElement('em'); n.className = 'nw'; n.textContent = 'новое'; b.append(n); }
     if (it.brand) { const im = document.createElement('img'); im.src = brandIcon(it.brand); im.alt = ''; b.append(im); }
     const t = document.createElement('b'); t.textContent = it.label; b.append(t);
@@ -14875,6 +15266,10 @@ function shopRender() {
   buy.disabled = own || !!(it && it.reward) || left > 0;
   buy.textContent = !it ? 'Без вещи' : own ? (it.price ? 'Уже есть' : 'Базовое') : it.reward ? 'Награда за карьеру' : left > 0 ? 'Не хватает ' + cash(left) : 'Купить · ' + cash(it.price);
   $('o-snote').textContent = !it ? 'снять вещь — бесплатно' : it.reward && !own ? `откроется после ${it.reward}-й победы в карьере (сейчас ${careerWins()})` : own ? 'надето на бойце — выйди из магазина, чтобы оставить' : 'примерка: купи, чтобы оставить';
+  if(it?.v===4 && !own){
+    const ch=STORY.chapters.findIndex(c=>c.gift===it.id);
+    if(ch>=0) $('o-snote').textContent='Можно получить бесплатно: пройди главу '+(ch+1)+' в «Истории».';
+  }
 }
 function shopBuy() {
   const cat = SHOP.cat, id = shopCur(cat), it = ITEMS[id]; if (!it || itemOwned(id) || it.reward || PROF.cash < it.price) return;
@@ -14944,7 +15339,7 @@ function thSave() {   // only the keys of today's items and man: old pictures go
 function thOpen() { thLoad(); TH.q = []; TH.wait = 1; }   // the frame that builds the screen draws no picture
 function thQueue(cat) {   // the shown category first, then the others (they are ready by the time the player gets there)
   const q = [], had = new Set();
-  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
+  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { if (it.v === 4) continue; const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
   TH.q = q;
 }
 const _thT = new V3(), _thD = new V3(), _thB = new V3(), _thC = new THREE.Color();
@@ -16326,7 +16721,7 @@ function netClose() {
    LINE FORMAT: { who: 'p' | 'o' | 'n' | 'a name', text, card, opt: [{ t, r, a }] }
      who — who speaks: 'p' the hero (camera closes on his face), 'o' the opponent (camera on his), 'n' or a name — off screen (wide shot);
      card — a title plate instead of the dialog box («Три года спустя»): any tap / Enter moves on;
-     opt — 1–2 answers; only the text and PROF.story.pick change (attitude `a` for later parts).
+     opt — 1–2 answers; route/from select a later line from the saved choice.
    State: dialogs run while G.state === 'talk' (camUpdate → talkCam); the fighters just stand, the crowd murmurs.
    Progress: PROF.story = { done: cleared chapters, mig, pick: { chapterId: choice } } — it lives in the 'ko-ring' save.
    Entry: the menu item «ИСТОРИЯ» (14_screens.js) → the screen #story (buildStory) → «Играть». The old ladder stays under «Лестница».
@@ -16383,9 +16778,7 @@ const STORY = { chapters: [
       { who: 'n', text: 'Асфальт холодный. Наручники — ещё холоднее.' },
       { who: 'o', text: 'Я же предупреждал, герой. Поехали.' } ],
     reward: { win: 900, ko: 400 }, pts: 2 },
-  { id: 'prison', title: 'Тюрьма', sub: 'Три года. Двор, этап, сокамерники, смотрящий.', todo: true },
-  { id: 'under', title: 'Подполье', sub: 'На выходе — организатор подпольных боёв и первые деньги.', todo: true },
-  { id: 'circle', title: 'Железный круг', sub: 'Своя лига. Путь к поясу.', todo: true },
+  ...bellChapters(),
 ] };
 
 /* the drunk: heavy loops and overhands from far, almost no defence, long pauses between swings — «размашистый, медленный» */
@@ -16436,10 +16829,10 @@ function dlgDraw() {
   const cut = DLG.camWho !== DLG.who || !!L.card; DLG.camWho = L.card ? 'card' : DLG.who; if (cut) camCut = true;
   const card = !!L.card, box = $('dlg'), pl = $('dlg-card');
   box.hidden = card; pl.hidden = !card;
-  if (card) { $('dlg-card-t').textContent = L.card; return; }
+  if (card) { bellCard(L); return; }
   $('dlg-k').textContent = DLG.kicker;
   const nm = dlgName(L), ne = $('dlg-n'); ne.hidden = !nm; ne.textContent = nm;
-  $('dlg-t').textContent = L.text || '';
+  $('dlg-t').textContent = L.route ? L.route[bellRoute(L.from)] : L.text || '';
   const op = $('dlg-opts'); op.textContent = '';
   for (const o of L.opt || []) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = o.t;
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); dlgChoose(o); });
@@ -16504,7 +16897,7 @@ function talkCam() {
 function storyPlay(i) {
   const ch = STORY.chapters[i];
   if (!ch || !storyPlayable(i)) return false;
-  G.mode = 'story'; G.story = i; G.storyOut = false;
+  G.mode = 'story'; G.story = i; G.storyOut = false; G.storyWin = false; G.storyGift = null; G.storyHeldAt = 0;
   if (!G.storyHome || G.state === 'menu') G.storyHome = G.loc;   // the place the menu was showing; toMenu puts it back (a rematch from the result keeps it)
   G.prev = { diff: G.userDiff, loc: G.storyHome };       // toMenu → socLeave() restores the level and the place
   G.loc = ch.fight.loc; G.diff = ch.fight.diff || 'easy';
@@ -16540,14 +16933,16 @@ function storyOut(win, held) {
   const ch = storyCh(); if (!ch) return false;
   if (G.storyOut) return false;
   G.storyOut = true;
-  const lines = win ? (held && ch.outroHeld) || ch.outro : ch.outroLose;
+  const lines = [...(win ? (held && ch.outroHeld) || ch.outro : ch.outroLose)];
+  if (G.storyGift) lines.splice(lines[lines.length-1]?.ending ? lines.length-1 : lines.length,0,
+    {who:'Раздевалка', text:'В коллекцию добавлено: '+ITEMS[G.storyGift].label+'. Примерь в разделе «Боец».'});
   storyTalk(lines, () => { G.state = 'result'; camCut = true; resultOpen(); });
   return true;
 }
 /* «Реванш / Дальше» on the result screen (r-again routes here through startFight's dispatch) */
 function storyAgain() {
   const i = G.story;
-  if (storyDone() > i) {                       // the chapter is cleared: on to the next, or back to the «История» screen
+  if (G.storyWin && storyDone() > i) {                       // the chapter is cleared: on to the next, or back to the «История» screen
     if (storyPlayable(i + 1)) return storyPlay(i + 1);
     toMenu(); return uiShow('story', 'st-back');
   }
@@ -16587,7 +16982,7 @@ function storyHeld(ch) {
 function storyHud() {
   const ch = storyCh(), f = (ch && ch.fight) || {}, mmss = s => `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`;
   if (f.hold) return [f.drop ? 'УСТОЙ ИЛИ УРОНИ' : 'ПРОДЕРЖИСЬ', mmss(Math.max(0, Math.ceil(f.hold - (G.storyT || 0))))];
-  return ['ДО НОКАУТА', mmss(Math.max(0, Math.floor(STORY_TIME - G.roundT)))];
+  return [f.drop ? 'ДО НОКДАУНА' : 'ДО НОКАУТА', mmss(Math.max(0, Math.floor(STORY_TIME - G.roundT)))];
 }
 
 /* ── the «История» screen: a vertical timeline of the chapters ── */
@@ -16598,11 +16993,19 @@ function buildStory() {
     const done = i < storyDone(), cur = storyPlayable(i) && !done, next = !done && !cur && i === storyDone();   // next: reached, but its content is not in yet («скоро»)
     const row = document.createElement('div'); row.className = 'stc ' + (done ? 'done' : cur ? 'cur' : next ? 'cur soon' : 'lock');
     row.innerHTML = `<i class="dot"></i><div class="stc-b"><b>${i + 1}. ${esc(ch.title)}</b><small>${esc(ch.sub || '')}</small></div>`;
+    if (ch.gift) {
+      const item = ITEMS[ch.gift], tag=document.createElement('small'); tag.className='story-gift';
+      tag.textContent = (itemOwned(ch.gift) ? '✓ ' : 'За победу: ') + item.label; row.querySelector('.stc-b').appendChild(tag);
+    }
     if (done || cur) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm' + (cur ? ' pri' : ''); b.textContent = done ? 'Ещё раз' : 'Играть';
       if (cur) b.id = 'st-play'; b.onclick = () => storyPlay(i); row.appendChild(b); }
     else { const s = document.createElement('span'); s.className = 'stc-lock'; s.textContent = ch.todo ? 'скоро' : '🔒'; row.appendChild(s); }
     box.appendChild(row);
   });
+  const active = box.querySelector('.cur');
+  if(active) requestAnimationFrame(()=>{ if(active.isConnected && active.offsetHeight) {
+    const page=box.parentElement; page.scrollTop += active.getBoundingClientRect().top - page.getBoundingClientRect().top - Math.max(0,(page.clientHeight-active.offsetHeight)/2);
+  }});
 }
 /* debug / screenshot hook: play a chapter, drive the dialog, finish the bout without the long cinematic */
 window.__story = {
@@ -16631,4 +17034,106 @@ window.__story = {
     return G.state;
   },
 };
+/* SECOND BELL. The first two chapters stay in their original slots. Keep each
+   encounter self contained: no mutable opponent shared between retries. */
+function bellChapters() {
+  const n = text => ({ who: 'n', text }), o = text => ({ who: 'o', text }),
+    me = text => ({ who: 'p', text }), voice = (who, text) => ({ who, text }),
+    pick = (text, a, ar, b, br) => ({ who: 'p', text, opt: [{ t: a, r: ar, a: 1 }, { t: b, r: br, a: -1 }] }),
+    outfit = (top, bottom, shoes, head) => {
+      const look = { hands: 'wraps' };
+      for (const [cat, item] of Object.entries({ top, bottom, shoes, head })) {
+        const [id, color] = (item || 'none').split(':'); look[cat] = { id, color };
+      }
+      return look;
+    };
+  const bout = (loc, nm, st, lvl, skin, hairStyle, clothes, rule = {}) => ({
+    loc, nm, st, lvl, diff: lvl >= 4 ? 'hard' : 'normal', speed: 0.91 + 0.02 * lvl,
+    look: { skin, hair: ['grey','black','dbrown','bleach','brown','black'][lvl], hairStyle,
+      beard: lvl % 2 ? 'stubble' : 'none', wraps: lvl % 2 ? 'black' : 'white', guard: 'clear', tats: [], ...clothes }, ...rule
+  });
+  return [
+    { id: 'prison', title: 'Три зимы', sub: 'Двор колонии. Встань напротив тренера на 35 секунд.', time: '07:10  /  ЗИМА III',
+      hero: outfit('tee','sweat:grey','keds:black'), gift: 'bellTape',
+      fight: bout('yard','Метроном','pressure',1,'light','buzz',outfit('sweatshirt:navy','sweat:black','runner:grey','beanie:grey'),{ hold:35 }),
+      intro: [{card:'Три зимы'}, n('Каждое утро старик выставлял табурет у стены. Дважды стучал по нему ложкой. Так у нас начинался раунд.'),
+        o('Сегодня последний. Тридцать пять секунд на ногах. Потом отдам то, что оставил тебе Пёс.'), me('Тот самый, из бара?'),
+        o('Три зимы назад он написал на тебя заявление. Потом каждый месяц отправлял сюда по одной кассете. Ты все вернул.'),
+        pick('Последнюю он не забрал.', 'Посмотрим вместе после раунда.', 'Старик разворачивает табурет экраном к нам обоим.', 'Отдай мне. Сам посмотрю.', 'Он кладёт кассету в карман твоей куртки.')],
+      outro:[n('На экране знакомая стойка. Сверху бежит время. Четырнадцать секунд пропали.'),
+        voice('Пёс · запись','Они вырезали самое начало. Разыщи Веру. Она снимала второй камерой.'),
+        o('Сохрани бинт. Своих я по этому узлу узнаю.')],
+      outroLose:[o('Ты считал секунды, а надо было дышать. Садись. Как будешь готов, постучи дважды.')],
+      reward:{win:900,ko:150}, pts:2 },
+    { id:'under', title:'Нулевая касса', sub:'Подземная парковка. Один нокдаун решает бой.', time:'23:40  /  ВЫХОД',
+      hero: outfit('bellRail:navy','jeans:indigo','keds:white'), gift:'bellRail',
+      fight: bout('parking','Кассир','brawler',2,'tan','mohawk',outfit('bellVolt:orange','cargo:olive','combat:black'),{drop:true}),
+      intro:[{card:'Нулевая касса'}, n('Мой первый вечер на воле. У выхода со стоянки торгуют билетами. На каждом моё фото из дела.'),
+        voice('Вера','Я снимала тот вечер. Хозяин лиги забрал оригинал. Дашь мне доступ за кулисы?'),
+        o('Один раз упал — ушёл. Вступительный взнос за тебя уже внесли.'),
+        pick('У меня один пропуск для секунданта.', 'Вера, ты в углу. Снимай всё.', 'Вера закрывает объектив ладонью. «Даже если ты проиграешь?» Я киваю.',
+          'Метроном заслужил это место.', 'Старик уже идёт к ограждению. Вера складывает камеру: «Тогда буду ждать на станции».')],
+      outro:[o('Взнос внёс Пёс. Ты бы видел, как он отсчитывал мелочь.'),n('У турникета меня ждёт голосовое: «Последний поезд. Садись в хвост».')],
+      outroLose:[voice('Вера','Плёнка ещё идёт. Скажи, когда включать второй дубль.')], reward:{win:1150,ko:250}, pts:2 },
+    { id:'signal', title:'Последний поезд', sub:'Пустая станция. Победи архивариуса лиги.', time:'00:16  /  ПЛАТФОРМА 6',
+      hero: outfit('bellNight:black','trackP:navy','hiTop:white'), gift:'bellRush',
+      fight:bout('metro','Кадр','counter',2,'dark','buzz',outfit('trackJ:pine','bellRush:black','hiTop:black','capB:black')),
+      intro:[{card:'Последний поезд'}, n('На станции никого. Вдоль края тянется жёлтая полоса. На ней лежит камера.'),
+        {who:'n', route:['С пропуска Веры на мой телефон пришла копия договора. Внизу подпись Пса.','Метроном узнал почерк в протоколе. Прежний хозяин зала, Пёс.'], from:'under'},
+        o('Копия в камере. Я отдаю карту памяти, если выиграешь. Если проиграешь, я получаю эксклюзив на твой следующий бой.'),
+        me('А если я просто выложу запись?'), o('Тогда увидят и то, что ты сделал после остановки. Готов?')],
+      outro:[n('На видео Пёс первым толкнул меня. Я ударил в ответ. Потом ещё раз. Уже после того, как он поднял ладони.'),
+        me('Я все три года помнил только первый удар.'),voice('Вера','Теперь ты понимаешь, почему он не хотел показывать тебе только кусок.')],
+      outroLose:[o('Эксклюзив мой. Хочешь выкупить обратно — следующая электричка через четыре минуты.')],
+      reward:{win:1450,ko:350}, pts:2 },
+    { id:'corner', title:'Свой угол', sub:'Старый зал. Продержись 50 секунд или выиграй досрочно.', time:'06:00  /  ЗАВОДСКАЯ',
+      hero: outfit('bellCourt:wine','trico:black','boots:white'), gift:'bellCourt',
+      fight:bout('boxgym','Пёс','counter',3,'tan','bald',outfit('tank:black','bellSash:navy','bootsHi:black'),{hold:50}),
+      intro:[{card:'Свой угол'}, n('Здесь пахнет мокрым деревом. На гвозде у двери висит старый ключ с моим номером из раздевалки.'),
+        o('Когда закроют зал, этим ключом можно будет открыть только бутылку. Лига выкупила здание.'),
+        me('Ты три года слал мне видео. Почему не пришёл сам?'),o('Мне было стыдно. У тебя есть пятьдесят секунд, пока не придут менять замки. Давай закончим тот раунд как положено.')],
+      outro:[n('Он первым садится в угол. На этот раз я останавливаюсь. Пёс протягивает мне ключ.'),
+        pick('Вера ждёт мой ответ. Какую плёнку отдаём?', 'Полную. Мой второй удар тоже.', 'Наутро я стал героем новостей, но впервые узнал себя на экране.',
+        'Оставь плёнку у себя до финала.', 'Вера запечатывает конверт. «Только не потеряй ещё три года».')],
+      outroLose:[o('У тебя здесь всегда будет место. Завтра в шесть. Я придержу дверь.')], reward:{win:1750,ko:350}, pts:3 },
+    { id:'proof', title:'Второй гонг', sub:'Склад телестудии. Первый нокдаун открывает финал.', time:'21:58  /  ЭФИР',
+      hero:outfit('bellPulse:blue','bellDash:navy','bellSprint:white'), gift:'bellSprint',
+      fight:bout('warehouse','Дублёр','pressure',4,'olive','classic',outfit('bellGlass:black','bellDash:black','bellSprint:pine'),{drop:true}),
+      intro:[{card:'Второй гонг'}, {who:'Вера',from:'corner',route:['Ролик вышел целиком. Они уже не смогут тебя этим шантажировать.','Конверт у меня. Скажи слово, и я поставлю кассету в эфир.']},
+        n('Дублёр дважды бьёт по подвесной железке. Точь-в-точь как Метроном по табурету.'),
+        o('Ты тоже у него учился? Тогда знаешь правило. После второго гонга мы друг другу ничего не должны.'),
+        me('Один нокдаун. А после я помогу тебе встать.')],
+      outro:[o('Держи. Контракт победителя. Если выберешь зал вместо гонорара, прочти мелкий шрифт.'),
+        n('На обороте договор аренды. Срок: один год. Достаточно, чтобы собрать свою команду.')],
+      outroLose:[o('Давай руку. Мы же договорились.')], reward:{win:2200,ko:450}, pts:3 },
+    { id:'circle', title:'Железный круг', sub:'Главный ринг. Пояс один. У финала два исхода.', time:'22:30  /  ФИНАЛ',
+      hero:outfit('none','bellSash:black','bellKing:black'), gift:'bellKing',
+      fight:bout('gym','Владелец','brawler',5,'deep','buzz',outfit('none','bellSash:white','bellKing:white')),
+      intro:[{card:'Железный круг'},n('Перед выходом я слышу, как Пёс и Метроном спорят, кто понесёт мой табурет.'),
+        o('Я продал людям историю про чудовище из бара. Ты ведь тоже на ней заработал.'),
+        {who:'Вера',from:'under',route:['Я снова в твоём углу. Камера пишет обе стороны ринга.','Метроном в твоём углу. Я снимаю с трибуны.']},
+        pick('В контракте две строки. Подписать можно только одну.', 'Беру аренду. Открываем свой зал.',
+          'В углу уже стучат ложкой. Два раза.', 'Беру контракт. Поеду с командой в тур.',
+          'Пёс достаёт из кармана три старых билета. «Наконец-то пригодились».')],
+      outro:[{who:'n',from:'corner',route:['Когда на арене гаснет свет, публика ещё долго не расходится. Теперь они знают, как всё началось.','Вера ставит кассету в эфир. Четырнадцать секунд тишины. Потом кто-то на трибуне хлопает.']},
+        {who:'n',from:'circle',route:['Через месяц старый ключ снова поворачивается в двери. На доске первое расписание. В семь утра занятие веду я.','На первом выезде нам дали одну комнату на троих. Пёс занял кровать у двери. Метроном уже заводит будильник.']},
+        {who:'p',from:'circle',route:['У нас одно правило. Прозвучал гонг — остановись.','Вера, снимай с самого начала. И до конца.']},
+        {card:'Конец', ending:true}],
+      outroLose:[o('Завтра я снова выйду на ринг. Выбор в контракте оставлю пустым.'),voice('Метроном','Вставай. Сейчас начнём сначала.')],
+      reward:{win:3200,ko:600}, pts:4 }
+  ];
+}
+// Choices survive reloads. Only a confirmed answer changes the reading of later
+// chapters. Skipping a dialog works even for saves that predate this story.
+function bellRoute(id) {
+  const picks = PROF.story.pick;
+  const key = Object.keys(picks).find(k => k === id || k.startsWith(id+'#'));
+  return key && picks[key] === 1 ? 1 : 0;
+}
+function bellCard(L) {
+  const ch=storyCh(), done = L.ending;
+  $('dlg-card-no').textContent = done ? 'ПОСЛЕ ГОНГА' : 'ГЛАВА ' + String(G.story+1).padStart(2,'0') + '   /   ' + String(STORY.chapters.length).padStart(2,'0');
+  $('dlg-card-t').textContent=done ? ['Свой зал','Первый выезд'][bellRoute('circle')] : L.card;
+  $('dlg-card-sub').textContent=done ? 'ФИНАЛ ' + (1+bellRoute('circle')) + '  /  2' : ch.time || ch.sub;
+}
 </script>

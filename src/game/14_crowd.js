@@ -12,9 +12,9 @@
    The CPU only keeps a few numbers per person (excitement, head yaw, recoil, fade, wince, awe) and packs the visible ones: the crowd
    is split into sectors that are frustum-culled, and whoever stands between the camera and the fighters is dissolved (dither).
    Density follows GFX.crowd (0.4 on low, 0.7 on medium, all on high), and the rank sort drops the far rows first. Stage 2 (#47):
-   below high the whole figure also switches to a reduced 918-triangle index (crowdLowIdx), and on low uStill freezes the idle
+   below high the whole figure also switches to a reduced trimmed index (crowdLowIdx), and on low uStill freezes the idle
    vertex animation while poses and reactions still come from iDyn. Reactions come from EVT (07_state_replay_hits.js). */
-const CROWD = { u: { uT: { value: 0 }, uMood: { value: 0.15 }, uPose: { value: null }, uStill: { value: 0 } }, geo: null, lowIdx: null, mat: null, blobMat: null, blobs: [], mood: 0.15, heat: 0, fill: 1 };   // fill: the share of the crowd that came (a career fight sets it, startFight); lowIdx: the reduced figure's index (#47)
+const CROWD = { u: { uT: { value: 0 }, uMood: { value: 0.15 }, uBeat: { value: 0 }, uWatch: { value: 0 }, uPose: { value: null }, uStill: { value: 0 } }, geo: null, lowIdx: null, mat: null, blobMat: null, blobs: [], mood: 0.15, heat: 0, fill: 1 };   // fill: the share of the crowd that came (a career fight sets it, startFight); lowIdx: the reduced figure's index (#47)
 // bits of the instance mask (bit n ↔ accessory number n in the geometry; BUZZ, OPEN and BALA only repaint faces)
 const CW_HAIR = 2, CW_CAP = 4, CW_HOOD = 8, CW_BALA = 16, CW_SKULL = 32, CW_PHONE = 64, CW_CRATE = 128, CW_BUZZ = 256, CW_AFRO = 512, CW_BUN = 1024, CW_BEANIE = 2048, CW_HOODDN = 4096, CW_OPEN = 8192;
 const CROWD_LOOK = {
@@ -187,12 +187,12 @@ function crowdGeo() {
    (hair, afro, bun, cap, beanie, hood, balaclava sockets, phone, crate); the shader collapses the ones a person does not wear
    into degenerate triangles, but they are still submitted. Keep only the always-drawn body (832 tris), brows / mouth (6),
    short hair (68, the most common head) and the crate under the back rows (12 — without it they would float): 918 tris.
-   Same attributes and same vertex shader, so colours, poses and reactions are unchanged. */
+   Retain phones and caps too: previously their wearers filmed with empty hands or looked bald. Same attributes and shader. */
 function crowdLowIdx(base) {
   const src = base.index.array, ap = base.attributes.aP.array, keep = [];
   for (let i = 0; i < src.length; i += 3) {
     const a = ap[src[i] * 4 + 1];
-    if (a === 0 || a === -4 || a === 1 || a === 7) keep.push(src[i], src[i + 1], src[i + 2]);
+    if (a === 0 || a === -4 || a === 1 || a === 7 || a === 6 || a === 2) keep.push(src[i], src[i + 1], src[i + 2]);
   }
   return new src.constructor(keep);
 }
@@ -200,7 +200,7 @@ function crowdLowIdx(base) {
 const CROWD_VP = /* glsl */`
 #ifdef USE_INSTANCING
 attribute vec4 aP, aQ, iVar, iVar2, iDyn, iCol, iCol2; attribute vec2 iDyn2;
-uniform float uT, uMood, uStill; uniform vec4 uPose[${CW_POSES.length * 3}];
+uniform float uT, uMood, uStill, uBeat, uWatch; uniform vec4 uPose[${CW_POSES.length * 3}];
 vec3 cwRx(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, p.y * c + p.z * s, p.z * c - p.y * s); }   // a > 0: a hanging arm swings forward, an upright trunk leans back
 vec3 cwRy(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); }
 vec3 cwRz(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
@@ -221,10 +221,16 @@ if (iVar.x > 2.5) {
   float h1 = fract(ph * 7.31), h2 = fract(ph * 13.77), h3 = fract(ph * 29.3), h4 = fract(ph * 53.9);
   float tee = step(31.5, iVar.z), pose = iVar.z - 32.0 * tee, mir = step(0.5, iVar2.w), wdir = 1.0 - 2.0 * mir;
   float accN = abs(aP.y), bit = accN < 0.5 ? 1.0 : cwBit(iVar.y, accN), show = aP.y < -0.5 ? 1.0 - bit : bit;
+  // Anticipation spreads across blocks of seats, not 60 perfectly
+  // synchronised extras. The referee count gives the stands a common beat.
+  float sector=instanceMatrix[3].x*.57+instanceMatrix[3].z*.31;
+  float chant=uBeat*(.65+.35*cos(sector+ph));
+  float listen=uWatch*min(1.,.62+.38*cos(sector-.7*t));
+  ex=max(ex,chant*.76);
   // the pose: base ↔ own gesture on a personal rhythm (more often when the crowd is hot), the cheer reaction, awe, wince
   float g = smoothstep(0.5, 0.75, 0.5 + 0.5 * sin(t * (0.22 + 0.3 * h2) + ph * 60.0) + (uMood - 0.4) * 0.4);
   int i0 = int(pose + 0.5) * 3, i1 = int(iVar2.z + 0.5) * 3, i2 = (${CW_ID['c-wave']} + int(h3 * 4.999)) * 3;
-  float wc = smoothstep(0.0, 0.4, iDyn.x);   // a man who cheers at all goes into his reaction pose all the way; how hard he shakes follows the excitement
+  float wc = smoothstep(0.0, 0.4, max(iDyn.x,chant*.8));   // a man who cheers at all goes into his reaction pose all the way; how hard he shakes follows the excitement
   vec3 wk = vec3((1.0 - wc) * (1.0 - g), (1.0 - wc) * g, wc), kind = vec3(uPose[i0 + 2].w, uPose[i1 + 2].w, uPose[i2 + 2].w); float calm = (1.0 - aw) * (1.0 - wn);
   vec4 PL = uPose[i0] * wk.x + uPose[i1] * wk.y + uPose[i2] * wk.z, PR = uPose[i0 + 1] * wk.x + uPose[i1 + 1] * wk.y + uPose[i2 + 1] * wk.z, PB = uPose[i0 + 2] * wk.x + uPose[i1 + 2] * wk.y + uPose[i2 + 2] * wk.z;
   PL = mix(mix(PL, uPose[${CW_ID.awe * 3}], aw), uPose[${CW_ID.wince * 3}], wn); PR = mix(mix(PR, uPose[${CW_ID.awe * 3 + 1}], aw), uPose[${CW_ID.wince * 3 + 1}], wn); PB = mix(mix(PB, uPose[${CW_ID.awe * 3 + 2}], aw), uPose[${CW_ID.wince * 3 + 2}], wn);
@@ -233,6 +239,7 @@ if (iVar.x > 2.5) {
   float aClap = CWK(1.0), aShout = CWK(2.0), aPump = CWK(3.0), aFilm = CWK(4.0), aJump = CWK(7.0), aWave = CWK(5.0) + aJump, live = 0.55 + 0.45 * mix(uMood, 1.0, ex);
   float w = t * (6.0 + 3.0 * h2) + ph * 40.0, hop = sin(t * (7.0 + 2.0 * h1) + ph * 17.0), slow = sin(t * (0.25 + 0.2 * h4) + ph * 20.0);
   float bx = 1.0 + 0.08 * iVar2.x, cr = PB.x + aJump * 0.22 * max(0.0, -hop), crB = 0.6 * cr;
+  PB.y-=listen*(.11+.1*h3); cr+=listen*.16;
   float jump = (ex * (0.012 + 0.03 * h2) + aJump * (0.1 + 0.08 * h2)) * max(0.0, hop) * calm;
   // build: thicker / thinner clothes, belly, shoulders
   if (ch > 0.5 && (sl > 0.5 && sl < 2.5 || sl > 4.5 && sl < 5.5 || sl > 7.5 && sl < 8.5)) cwP += normal * iVar2.x * 0.009;
@@ -256,6 +263,17 @@ if (iVar.x > 2.5) {
     cwP = E + cwRx(cwP - E, e); cwN = cwRx(cwN, e);
     cwP = S + cwRz(cwRx(cwRy(cwP - S, -side * A.z * sw), A.x * sw), side * A.w * sw); cwN = cwRz(cwRx(cwRy(cwN, -side * A.z * sw), A.x * sw), side * A.w * sw);
   } else if (ch > 1.5) {   // head: to the action, glances, thrown back in a shout, turned away in a wince
+    // Change the silhouette of the jaw / brows through a shout,
+    // blink and recoil. All attachments move in the same rest frame.
+    float shout=clamp(.88*ex+.67*aShout+.57*aw,0.,1.);
+    float blink=max(wn,smoothstep(.983,1.,fract(t*(.19+.08*h1)+ph)));
+    if(sl>10.5 && sl<11.5){
+      cwP.y=1.5745+(cwP.y-1.5745)*(1.+2.45*shout)-.005*shout;
+      cwP.x*=1.+.16*shout;
+    }else if(sl>11.5){cwP.y+=.007*aw-.004*wn+.004*shout;}
+    else if(sl>3.5 && sl<4.5){cwP.y=mix(cwP.y,1.648,blink*.95);}
+    else if(position.y<1.6 && position.z>0.02)cwP.y-=shout*.008;
+    cwP.x*=.97+.09*h1;
     vec3 N = vec3(0.0, 1.5, -0.01); float yaw = iDyn.y * 0.65 + 0.22 * sin(t * (0.3 + 0.3 * h1) + ph * 50.0) * (1.0 - ex) + wn * wdir * 0.6;
     float pit = 0.05 * sin(t * 0.7 + h2 * 6.0) + 0.2 * ex * calm + aShout * (0.16 + 0.05 * sin(t * 3.1 + ph * 11.0)) - PB.y * 0.75 - wn * 0.3 + aw * 0.1;
     cwP = N + cwRy(cwRx(cwP - N, pit * aQ.x), yaw * aQ.x) * (1.0 + 0.07 * aQ.x); cwN = cwRy(cwRx(cwN, pit * aQ.x), yaw * aQ.x);
@@ -287,8 +305,15 @@ if (iVar.x > 2.5) {
   else if (sl < 8.5) { cc = mix(top, cwCol(iCol2.x), cwBit(iVar.y, 13.0)); cloth = 1.0; }
   else if (sl < 9.5) { cc = hair; cloth = 0.5; }
   else if (sl < 10.5) cc = cwCol(iCol2.z);
-  else if (sl < 11.5) cc = skin * vec3(0.66, 0.44, 0.42);
+  else if (sl < 11.5) cc = mix(skin * vec3(0.55, 0.31, 0.27),vec3(.025,.008,.012),max(ex,aShout));
   else cc = mix(hair, skin, 0.2) * 0.75;
+  // Let the eye go to the boxers first. Coloured house lights wrap
+  // around the stands, with isolated team stripes on the outer layer.
+  if ((sl>0.5 && sl<1.5 || sl>7.5 && sl<8.5) && h1>.66){
+    float band=1.-smoothstep(.019,.028,abs(position.y-1.32+.12*position.x));
+    cc=mix(cc,h3>.5?vec3(.68,.24,.05):vec3(.28,.48,.79),.65*band);
+  }
+  cc*=mix(vec3(.56,.65,.82),vec3(.78,.60,.52),smoothstep(-.9,.9,sin(sector)));
   vColor = cc * mix(0.6, 1.0, smoothstep(0.0, 1.4, position.y)) * aQ.z; vCl = cloth; vObj = position + ph * 7.0;
   #endif
   if (sl > 6.5 && sl < 7.5) vEm = vec3(16.0) * step(0.995 - 0.03 * ex, fract(sin(floor(t * 12.0) * 12.9898 + ph * 78.233) * 43758.5453));
@@ -413,7 +438,7 @@ function makeCrowd(o = {}) {
   for (const k of ['position', 'normal', 'color', 'aP', 'aQ']) geo.setAttribute(k, base.attributes[k]);
   geo.setIndex(base.index);
   if (!CROWD.lowIdx) CROWD.lowIdx = new THREE.BufferAttribute(crowdLowIdx(base), 1);
-  let lod = '';   // #47: 'lod' = the 918-tri figure on low / medium, 'full' = 1200 tris above them
+  let lod = '';   // #47: 'lod' = the lightweight figure on low / medium, 'full' = 1200 tris above them
   const ia = (name, sz) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * sz), sz); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const aCol = [ia('iCol', 4), ia('iCol2', 4)], aVar = [ia('iVar', 4), ia('iVar2', 4)], aDyn = ia('iDyn', 4), aDyn2 = ia('iDyn2', 2);
   if (!CROWD.mat) {
@@ -459,6 +484,11 @@ function makeCrowd(o = {}) {
       const D = aDyn.array, D2 = aDyn2.array, B = blob.instanceMatrix.array; let n = 0, hash = 0;
       for (let i = 0; i < nAct; i++) {
         const p = ppl[i]; if (!groups[p.g].vis) { p.seen = false; continue; }
+        // Coarse group culling alone still sent spectators behind the
+        // camera down the full articulated shader. Conservatively bound
+        // the raised fists too; leave a margin for an excited row.
+        _cwS.center.set(p.x,p.y+1.13,p.z).applyMatrix4(M); _cwS.radius=1.64;
+        if(!_cwFr.intersectsSphere(_cwS)){p.seen=false;continue;}
         const px = e[0] * p.x + e[8] * p.z + e[12] - cam.x, pz = e[2] * p.x + e[10] * p.z + e[14] - cam.z, s = px * ux + pz * uz;
         const ft = s > -0.6 && s < len - 0.6 ? clamp((Math.abs(px * uz - pz * ux) - 0.7 - Math.max(s, 0) * tH) / 0.4, 0, 1) : 1;
         // anyone within reach of the lens is gone at once: a half-dissolved body right in front of the camera dithers the whole screen
@@ -499,6 +529,10 @@ function crowdTick(dt) {
   const tgt = !c ? 0 : s === 'fight' ? 0.42 : s === 'kd' ? 0.7 : s === 'ko' ? 0.85 : s === 'break' ? 0.06 : s === 'replay' ? 0.45 : s === 'rend' ? 0.55 : s === 'intro' || s === 'result' ? 0.3 : 0.14;
   CROWD.heat = Math.max(0, CROWD.heat - dt * 0.25);
   CROWD.mood += (Math.min(1, tgt + CROWD.heat) - CROWD.mood) * (1 - Math.exp(-dt * 1.4));
+  if(s==='menu' || s==='intro'){CROWD.u.uBeat.value=0; CROWD.u.uWatch.value=0;}
+  const suspense=s==='fight' && P1 && P2 ? clamp((38-Math.min(P1.hp,P2.hp))/32,0,1) : s==='kd'?.93:0;
+  CROWD.u.uWatch.value+=(suspense-CROWD.u.uWatch.value)*(1-Math.exp(-dt*3.2));
+  CROWD.u.uBeat.value*=Math.exp(-dt*5.5);
   CROWD.u.uT.value += dt; CROWD.u.uMood.value = CROWD.mood;
   if (c) c.update(dt);
   sfx.crowd(c && s !== 'menu' ? (0.25 + 0.75 * CROWD.mood) * (0.55 + 0.45 * CROWD.fill) : 0);
@@ -510,7 +544,10 @@ EVT.on((type, e) => {
   if (type === 'hit') { if (e.blocked) return; CROWD.heat = Math.min(0.4, CROWD.heat + 0.04 + 0.08 * p); if (p > 0.6) { const k = clamp((p - 0.45) * 1.1, 0.2, 0.8); c.cheer(k, e.pos, 0.1); sfx.roar(k * 0.6); } if (p > 0.78) c.cheer(clamp(p, 0, 1), e.pos, 0.3, 2); }
   else if (type === 'kd') { c.cheer(0.9, e.pos, 1.4, 1); sfx.roar(0.8); CROWD.heat = 0.4; }
   else if (type === 'ko') { c.cheer(1, e.pos, 4, 1); sfx.roar(1); CROWD.heat = 0.5; }
-  else if (type === 'count') CROWD.heat = Math.max(CROWD.heat, 0.18 + 0.02 * (e.n || 0));   // (issue 46) the hum rises on every digit
+  else if (type === 'count') {
+    CROWD.u.uBeat.value=.48+.045*(e.n||0);
+    CROWD.heat=Math.max(CROWD.heat,.18+.02*(e.n||0));
+  }   // (issue 46) the hum rises on every digit
   else if (type === 'up') { c.cheer(0.5, e.pos, 0.4); sfx.roar(0.35); }
   else if (type === 'round') { c.cheer(0.4, null, 0.5); sfx.roar(0.3); }
 });

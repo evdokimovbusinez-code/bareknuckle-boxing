@@ -239,6 +239,14 @@ function locApply(L) {
   const li = L.light; scene.background.set(li.bg); scene.fog.color.set(li.fog[0]); scene.fog.near = li.fog[1]; scene.fog.far = li.fog[2]; renderer.toneMappingExposure = li.exposure;
   hemi.color.set(li.hemi[0]); hemi.groundColor.set(li.hemi[1]); hemi.intensity = li.hemi[2];
   for (const [l, v] of [[key, li.key], [rim, li.rim], [rim2, li.rim2], [fill, li.fill]]) { l.color.set(v[0]); l.intensity = v[1]; }
+  // Arena and practice hall: a cool rim from the stands and a warmer
+  // return on the opposite shoulder. Reset from location data above, so
+  // switching rooms never multiplies intensity a second time.
+  if(L.id==='gym'||L.id==='boxgym'){
+    rim.color.set('#82c9ff');rim.intensity*=1.26;
+    rim2.color.set('#ff9464');rim2.intensity*=1.15;fill.intensity*=.85;
+    key.color.set('#ffecd7'); hemi.groundColor.set('#322435');
+  }
   gfxLights(GFX.level);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
   if (was !== L) FX.clearFloor();   // floor stains belong to the floor they fell on
   sfx.place(L.id);   // its ambience and the echo of its walls (06_fx_sound.js)
