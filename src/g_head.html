@@ -10,9 +10,7 @@
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <title>Нокаут-ринг</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Oswald:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/fonts/fight.css">
 <style>
 [hidden]{display:none!important}
 .a2hs{position:absolute;left:50%;top:calc(var(--pt,8px) + 6px);transform:translateX(-50%);z-index:60;max-width:92%;padding:8px 12px;border-radius:10px;background:rgba(13,16,23,.92);border:1px solid rgba(226,177,74,.6);color:#eee;font:13px Barlow,system-ui,sans-serif;text-align:center}
@@ -27,7 +25,7 @@
   --gold:#e2b14a;
   --blood:#c22235;
   --blue:#4b86e0;
-  --display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
+  --display:'Big Shoulders Display','Oswald','Arial Narrow',Impact,sans-serif;
   --body:'Barlow',system-ui,-apple-system,Segoe UI,sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
   color-scheme:dark;
@@ -578,6 +576,75 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
 #stage.touch.short .tut-btns .btn{border:solid transparent;border-width:10px 0;padding:0 9px;margin:-10px 0;background-clip:padding-box;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 /* desktop: 8 menu rows + the two-line logo did not fit 720 px (the ladder and the record line were cut) — a tighter row pitch */
 @media (max-height:900px){#stage.desk .mnav{gap:clamp(0px,.4vmin,4px)}#stage.desk .mnav button{line-height:1.02}}
+
+.stc small.story-gift{color:var(--gold);font-size:10.5px}
+#dlg-card{background:linear-gradient(108deg,rgba(9,10,15,.96) 10%,rgba(12,14,20,.80) 47%,rgba(16,17,24,.22) 88%)}
+.bell-title{width:82%;text-align:left;transform:skew(-6deg);animation:bellSlide .42s cubic-bezier(.18,.8,.24,1) both}
+.bell-title small{display:block;text-transform:uppercase;font:700 clamp(10px,2.4vmin,15px) var(--mono);letter-spacing:.14em;max-width:74%;color:#f4eddf}
+.bell-title small:first-child{color:var(--gold);display:flex;align-items:center;gap:12px}
+.bell-title small:first-child:before{content:"";width:clamp(28px,7vw,72px);height:4px;background:var(--neon);box-shadow:0 0 14px #ff394480}
+#dlg-card .bell-title b{display:block;font-size:clamp(34px,12vmin,104px);text-align:left;letter-spacing:.01em;margin:2.6vmin 0 3.1vmin;max-width:94%;text-wrap:balance}
+@keyframes bellSlide{from{opacity:0;transform:translateX(-3vw) skew(-10deg)}}
+@media(prefers-reduced-motion:reduce){.bell-title{animation:none}}
+
+/* A lower-third instead of a slogan over the faces. Keep counts and KO
+   announcements in their own treatments. */
+#msg:not(.ko):not(.tip):not(.place):not(.count){top:auto;bottom:17%;left:50%;right:auto;width:max-content;max-width:52%;translate:-50% 0;
+  background:linear-gradient(95deg,#080d16dd,#151a24ee);color:#ffead0;letter-spacing:.115em;
+  padding:.27em .84em;border-left:3px solid #fdbd53;border-right:3px solid #ff5962;box-shadow:0 4px 22px #05060b88;
+  font-size:clamp(13px,4.2vmin,30px);text-shadow:none}
+
+/* 44px touch areas stay intact but are no longer over the fighters' heads. */
+#stage.touch .hud #pause-btn,#stage.touch .hud #fs-btn{position:absolute;top:calc(var(--pt) + 47px);margin:0}
+#stage.touch .hud #pause-btn{left:var(--pl)}
+#stage.touch .hud #fs-btn{right:var(--pr)}
+#stage.touch .hud.bag #pause-btn,#stage.touch .hud.bag #fs-btn{top:calc(var(--pt) + 35px)}
+
+/* Compact, fixed touch actions. Existing gestures remain available in Settings. */
+.mb-direct{display:none}
+#stage.touch.direct-controls .mb-move{display:grid}
+#stage.touch.direct-controls .mb-controls{display:grid}
+#stage.touch.direct-controls #stick,#stage.touch.direct-controls .punches{display:none}
+.mb-move,.mb-controls,.mb-controls button{touch-action:none}
+.mb-move{position:absolute;bottom:var(--pb);left:var(--pl);width:106px;height:106px;border:1px solid #95cbed65;border-radius:50%;background:#111f2edb;place-items:center;color:#f1f7ffbd}
+.mb-move::before{content:"";position:absolute;inset:22%;border-radius:50%;border:1px solid #8ed1f33d;pointer-events:none}
+.mb-move .knob{width:34px;height:34px;background:#81c4e7;border:2px solid #bfe9ff;border-radius:50%;box-shadow:0 3px 7px #05132270;pointer-events:none}
+.mb-move span{position:absolute;bottom:13px;font:800 9px var(--mono);letter-spacing:.04em;pointer-events:none}.mb-move.on span{opacity:0}
+.mb-controls{position:absolute;right:var(--pr);bottom:var(--pb);width:146px;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.mb-controls .pb{width:100%;min-width:0;height:46px;font:800 13px var(--body,sans-serif);letter-spacing:.01em;border-radius:10px;transition:none;background:#202a3bef;border-color:#95b8e87b}
+.mb-controls .pb.guard{background:#263c30ef;border-color:#93c4a485}
+.mb-controls .pb[data-body]{background:#392e46f2}
+.mb-controls .pb.on,.mb-controls .pb:active{transform:translateY(1px);background:#eecc84;color:#101216;border-color:#fff2cf}
+#stage.touch.direct-controls #ctxh{bottom:calc(var(--pb) + 10px);font-size:12px;max-width:45%;text-align:center}
+
+/* Fitting room: photo catalogue with large tabs while keeping the full shop. */
+#shop .panel{width:47%;min-width:0;box-sizing:border-box;border-radius:15px;margin-right:0;background:#121b26fa;box-shadow:0 12px 24px #0005;overflow:hidden}
+#shop .ptitle,#shop .pbody,#shop .pfoot{background:none}
+#shop .ptitle{white-space:normal;line-height:1.12}
+#shop .pbody{display:flex;flex-direction:column;overflow-y:auto;gap:4px;min-height:0}
+#shop .fld{margin:2px 0;flex-shrink:0}
+#shop .shop-cats>span,#shop .shop-color>span{display:none}
+#shop #o-scat{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:4px;padding-bottom:3px}
+#shop #o-scat .txt{min-height:44px;white-space:nowrap}
+#shop .shop-sort{margin:0 2px 2px;color:#afc4d8;font:700 12px var(--body,sans-serif)}
+#shop .shop-sort summary{cursor:pointer;padding:3px 0}
+#shop #o-sitems{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;grid-auto-rows:68px;height:140px;max-height:140px;min-height:68px;overflow-y:auto;scrollbar-width:thin;flex:0 0 auto}
+#shop .shc{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:normal;gap:2px;min-width:0;min-height:68px;max-height:68px;padding:3px;font-size:12px;background:#1b2837;border-radius:7px}
+#shop .shc .th{position:relative;height:34px;width:100%;flex-shrink:0;border-radius:4px;border-right:none;background-size:contain}
+#shop .shc b{font:750 11px/1.04 var(--body,sans-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:12px}
+#shop .shc .pr{font:650 10px/1 var(--body,sans-serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shop .shc .nw,#shop .shc>img,#shop .shc>small,#shop .shc .pr small{display:none}
+#shop .shc[aria-pressed=true]{background:#33536c;outline:1px solid #b5dffa;outline-offset:-1px}
+#shop #o-scolor{max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+#shop #o-scolor button{width:44px;min-height:44px;flex-shrink:0}
+#shop .pfoot{gap:4px}
+#shop .pfoot .btn{font-size:12px;letter-spacing:.015em;padding:0 6px;min-height:44px;white-space:normal}
+#shop .pfoot .pri{background:#c8eaff;color:#122635;border-color:#f0f9ff;font-weight:800}
+#shop .pfoot .pri:disabled{opacity:.58}
+#shop .views .btn{min-height:44px}
+#shop .wnote{font-size:11px;min-height:13px;margin:0 0 2px;line-height:1.15}
+@media(max-height:450px){#shop .ptitle small{display:none}#shop .ptitle{font-size:25px}#shop #o-sitems{max-height:140px}}
+
 </style>
 
 <div id="stage">
@@ -614,7 +681,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
   <div class="vs" id="vs" hidden><div class="vs-b"><div class="vs-k" id="vs-k"></div><div class="vs-n" id="vs-n"></div><div class="vs-m" id="vs-m"></div><div class="vs-l" id="vs-l"></div><div class="vs-h" id="vs-h"></div></div></div>
 
   <!-- dialog of a story scene (19_story.js): a plate with the name and the line; tap / Enter — «далее», Esc / «Пропустить» — the whole scene; «Титр» is a full-screen card -->
-  <div class="dlg-card" id="dlg-card" hidden><b id="dlg-card-t"></b></div>
+  <div class="dlg-card" id="dlg-card" hidden><div class="bell-title"><small id="dlg-card-no"></small><b id="dlg-card-t"></b><small id="dlg-card-sub"></small></div></div>
   <div class="dlg" id="dlg" hidden><div class="dlg-box">
     <div class="dlg-k" id="dlg-k"></div>
     <div class="dlg-n" id="dlg-n"></div>
@@ -630,6 +697,12 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
         <span class="pl" data-p="jab">↖ ДЖЕБ</span><span class="pl" data-p="cross">КРОСС ↗</span><span class="pl" data-p="hookL">← ХУК</span>
         <span class="pl" data-p="hookR">ХУК →</span><span class="pl" data-p="upperL">↙ АППЕР</span><span class="pl" data-p="upperR">АППЕР ↘</span><b class="pz-fl"></b></div>
       <button class="pb blk" id="block-btn" aria-label="Блок: держи">Блок</button>
+    </div>
+    <div class="mb-move mb-direct" id="move-pad" aria-label="Движение: веди левым пальцем"><i class="knob"></i><span>ДВИЖЕНИЕ</span></div>
+    <div class="mb-controls mb-direct" aria-label="Удары и уклон">
+      <button type="button" class="pb" data-strike="jab">Джеб</button><button type="button" class="pb" data-strike="cross">Прямой</button>
+      <button type="button" class="pb" data-strike="cross" data-body="1">Корпус</button><button type="button" class="pb" data-strike="hookL">Хук</button>
+      <button type="button" class="pb guard" id="step-btn">Уклон</button><button type="button" class="pb guard" id="direct-block">Блок</button>
     </div>
     <div class="kbar" id="kbar"><span><b>WASD</b> ходьба</span><span><b>U/ЛКМ</b> джеб</span><span><b>I/ПКМ</b> кросс</span><span><b>J K</b> хуки</span><span><b>N M</b> апперы</span><span id="kb-body"><b>+S</b> корпус</span><span id="kb-pow"><b>+W</b> сила</span><span><b>Q E C</b> уклоны</span><span id="kb-blk"><b>пробел</b> блок</span></div>
     <div class="ctxh" id="ctxh" role="status"></div>
@@ -661,7 +734,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
         <button id="go-quick"><i>02</i><b>Быстрый бой</b><small>место и соперник</small></button>
         <button id="go-train"><i>03</i><b>Тренировка</b><small>груша · спарринг</small></button>
         <button id="go-fighter"><i>04</i><b>Боец</b><small id="fighter-lbl"></small></button>
-        <button id="go-shop"><i>05</i><b>Магазин</b><small id="shop-lbl"></small></button>
+        <button id="go-shop"><i>05</i><b>Примерочная</b><small id="shop-lbl"></small></button>
         <button id="go-social"><i>06</i><b>Соцсети</b><small id="soc-lbl"></small></button>
         <button id="go-set"><i>07</i><b>Настройки</b></button>
         <button id="go-net"><i>08</i><b>Бой с другом</b><small>по ссылке · P2P</small></button>
@@ -775,16 +848,15 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
   <div class="ui scr" id="shop" hidden>
     <div class="dragl" id="sh-drag"></div>
     <div class="panel wide">
-      <div class="ptitle"><small>одежда и экипировка</small>Магазин<b class="cash" id="sh-cash"></b></div>
+      <div class="ptitle"><small>ОДЕЖДА И ЭКИПИРОВКА</small>Примерочная<b class="cash" id="sh-cash"></b></div>
       <div class="pbody">
-        <div class="fld"><span>что</span><div class="sw" id="o-scat"></div></div>
-        <div class="fld"><span>порядок</span><div class="sw" id="o-ssort"></div></div>
+        <div class="fld shop-cats"><span>Категория</span><div class="sw" id="o-scat"></div></div>
         <div class="shgrid" id="o-sitems"></div>
-        <div class="fld"><span>цвет</span><div class="sw" id="o-scolor"></div></div>
-        <div class="fld"><span>узор</span><div class="sw" id="o-spat"></div></div>
+        <div class="fld shop-color"><span>Цвет</span><div class="sw" id="o-scolor" aria-label="Цвет"></div></div>
+        <details class="shop-sort"><summary>Сортировка и узор</summary><div class="sw" id="o-ssort"></div><div class="fld"><div class="sw" id="o-spat"></div></div></details>
         <div class="wnote" id="o-snote"></div>
       </div>
-      <div class="pfoot"><button class="btn" id="shop-back">Назад</button><button class="btn pri" id="sh-buy">Купить</button></div>
+      <div class="pfoot"><button class="btn" id="shop-back">Назад</button><button class="btn" id="sh-undo">Сбросить примерку</button><button class="btn pri" id="sh-buy">Надеть</button></div>
     </div>
     <div class="views"><span class="khint">примерка на бойце · тяни — вращать</span><button class="btn sm" id="sh-face">Лицо</button><button class="btn sm" id="sh-full">Полный рост</button></div>
   </div>
@@ -822,6 +894,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
         <div class="fld row"><span>музыка в бою</span><div class="sw" id="o-music-fight"></div></div>
         <div class="fld row"><span>тряска камеры</span><div class="sw" id="o-shake"></div></div>
         <div class="fld row"><span>катсцены: стердаун, итоги раунда</span><div class="sw" id="o-cine"></div></div>
+        <div class="fld row"><span>управление на телефоне</span><div class="sw" id="o-touchmode"></div></div>
         <div class="fld row"><span>подсказка клавиш в бою</span><div class="sw" id="o-keys"></div></div>
         <div class="fld row"><span>счётчик кадров (F3)</span><div class="sw" id="o-fps"></div></div>
         <div class="fld row" id="reset-row"><span>сброс прогресса</span><div class="sw" id="o-reset"></div></div>
@@ -861,7 +934,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
   <div class="modal" id="tut-ask" hidden><div class="modal-c">
     <div class="eyebrow">первый раз здесь? · 1 мин</div>
     <h2>Пройти обучение?</h2>
-    <p>Покажем управление: удары, свайпы на телефоне, блок и уклоны. Около минуты, в зале со спарринг-партнёром.</p>
+    <p>Покажем управление: движение, кнопки ударов, блок и уклон. Около минуты, в зале со спарринг-партнёром.</p>
     <div class="modal-b"><button class="btn pri" id="tut-yes">Да</button><button class="btn" id="tut-no">Пропустить</button></div>
   </div></div>
 

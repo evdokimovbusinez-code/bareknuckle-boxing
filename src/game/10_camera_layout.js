@@ -311,7 +311,8 @@ const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 
 let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9 };
 const resMax = () => TOUCH ? GFX.h : Math.min(GFX.h, VH * Math.max(1, window.devicePixelRatio || 1));   // the tallest frame this preset gives on this screen
 function applyRes() {
-  const dpr = window.devicePixelRatio || 1, pr = TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
+  const dpr = window.devicePixelRatio || 1, studio=fittingRoom(), cap=studio?1350000:GFX.level==='low'?960000:1180000;
+  const pr = TOUCH&&(studio||GFX.mobileFilm) ? Math.min(dpr,2,(studio?900:GFX.h)/VH,Math.sqrt(cap/(VW*VH))) * (studio?1:Math.min(1,qH/GFX.h)) : TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr, GFX.h/Math.max(1,VH), Math.sqrt((GFX.mobileFilm ? 880000 : 5000000)/Math.max(1,VW*VH))) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(VW, VH, false); composer.setSize(VW, VH);
 }
 /* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset itself.
@@ -332,9 +333,9 @@ function resTick(dt) {
   const avg = DR.acc / DR.n; DR.acc = DR.n = 0;
   if (avg > 1 / 50) {   // hold ≥ 50 fps: 20 ms per frame
     DR.good = 0; if (++DR.bad < 3) return; DR.bad = 0;
-    const cur = Math.min(qH, resMax()), floor = Math.max(540, GFX.h * 0.75), li = GFX_ORDER.indexOf(GFX.level);
+    const cur = Math.min(qH, resMax()), floor = TOUCH ? Math.max(650, GFX.h*.82) : Math.max(540, GFX.h*.75), li = GFX_ORDER.indexOf(GFX.level);
     if (G.real - DR.lastUp < 15) DR.upNeed = Math.min(DR.upNeed * 2, 48);   // the last step up did not hold
-    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * 0.87)); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
+    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * (TOUCH ? .93 : .87))); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
     else if (li > 0) { applyGfx(GFX_ORDER[li - 1]); DR.wait = 2; try { localStorage.setItem('bx_gfx_auto', GFX.level); } catch (_) {} }
   } else if (avg < 1 / 58) {
     DR.bad = 0; if (++DR.good < DR.upNeed) return; DR.good = 0;
@@ -343,7 +344,7 @@ function resTick(dt) {
 }
 function layout() {
   // a phone held upright gets the stage turned on its side; a computer never does — a tall window gets a 16:9 band instead
-  const touch = TOUCH; stage.classList.toggle('desk', !touch); stage.classList.toggle('touch', touch);   // R-07: .touch = 44 px tap targets (g_head.html)
+  const touch = TOUCH; stage.classList.toggle('direct-controls',usesDirect()); stage.classList.toggle('desk', !touch); stage.classList.toggle('touch', touch);   // R-07: .touch = 44 px tap targets (g_head.html)
   const iw = window.innerWidth, ih = window.innerHeight, rot = touch && ih > iw * 1.05;
   stage.classList.toggle('rot', rot); VW = rot ? ih : iw; VH = rot ? iw : ih;
   if (!touch && VH > VW * 0.75) VH = Math.round(VW * 0.5625);

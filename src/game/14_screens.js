@@ -21,6 +21,7 @@ function uiShow(scr, focusId) {
   if (scr === 'story') buildStory();   // issue 51: the chapter timeline (19_story.js)
   if (scr !== 'creator') UI.mouth = false;
   if (scr !== 'creator' && UI.spar) { UI.spar = false; if (G.state === 'menu') P1.sparGear(false); }   // the glove preview of the creator
+  if(P1&&G.state==='menu'){camCut=true;applyRes();}
   const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur();
   if (!TOUCH && scr && scr !== 'creator') { const b = (focusId && $(focusId)) || (scr === 'main' || scr === 'train' || scr === 'pause' ? uiItems()[0] : null); b && b.focus({ preventScroll: true }); }
 }
@@ -120,6 +121,7 @@ const MCAM = { yaw: 0.5, d: 4, tx: 0, ty: 1, tz: 0, sh: 0.36, h: 0.1, init: fals
 function menuCam(dt, cp, cl) {
   const x = P1.group.position.x, th = Math.tan(camera.fov * Math.PI / 360), asp = VW / VH, dFull = 1.13 / th, hd = P1.headNow, T = { tx: x, tz: 0 };
   if (UI.scr === 'creator' || UI.scr === 'shop') { const z = UI.orb.zoom; T.yaw = UI.orb.yaw; T.d = lerp(0.37 / th, dFull, z); T.ty = lerp(hd.y - 0.05, 0.95, z); T.tx = lerp(hd.x, x, z); T.tz = lerp(hd.z, 0, z); T.sh = 0.5; T.h = 0.1;
+    if (fittingPlain(P1)) { T.d=lerp(.39/th,dFull*.96,z);T.ty=lerp(hd.y-.03,.96,z);T.sh=.46;T.h=.06; }
     if (UI.mouth && UI.scr === 'creator') { const m = _mouthP.set(0, -0.08, 0.075).applyMatrix4(P1.gear.guard.matrix); T.d = 0.13 / th; T.tx = m.x; T.ty = m.y; T.tz = m.z; T.h = 0.012; } }   // the gum shield, close
   else if (UI.scr === 'quick') { T.yaw = 0.2; T.d = dFull * 1.18; T.ty = 1.02; T.sh = 0.4; T.h = 0.32; }
   else { T.yaw = 0.52 + 0.05 * Math.sin(camClock * 0.4); T.d = dFull * 0.84; T.ty = 1.05; T.sh = UI.scr === 'settings' || UI.scr === 'social' || UI.scr === 'story' ? 0.5 : 0.38; T.h = 0.12; }
@@ -189,6 +191,7 @@ function gfxNote() { $('gfx-note').textContent = `сейчас: ${GFX_LABEL[GFX.
 function buildSettings() {
   swatches('o-gfx', ['auto', ...GFX_ORDER].map(id => ({ id, label: GFX_LABEL[id] })), () => GFX.set, v => { setGfx(v); gfxNote(); }, true, true); gfxNote();
   swatches('o-shake', ONOFF, () => OPT.shake ? 'on' : 'off', v => { OPT.shake = v === 'on'; }, true, true);
+  swatches('o-touchmode',[{id:'buttons',label:'Кнопки'},{id:'gestures',label:'Жесты (все удары)'}],()=>OPT.touchMode,v=>{OPT.touchMode=v;stage.classList.toggle('direct-controls',usesDirect());},true,true);
   swatches('o-cine', ONOFF, () => OPT.cine ? 'on' : 'off', v => { OPT.cine = v === 'on'; }, true, true);
   swatches('o-keys', ONOFF, () => OPT.keys ? 'on' : 'off', v => { OPT.keys = v === 'on'; applyOpt(); }, true, true);
   swatches('o-fps', ONOFF, () => PERF.on ? 'on' : 'off', v => perfToggle(v === 'on'), true, true);
@@ -260,7 +263,7 @@ function buildMenu() {
   on('go-tutorial', tutStart);   // (issue 45) «Обучение» in the Тренировка menu
   on('go-fighter', () => { buildCreator(); uiShow('creator'); setCat(UI.cat); });
   buildShop(); on('go-shop', () => uiShow('shop', 'sh-buy')); on('shop-back', uiBack); on('sh-face', () => setView(VIEW_FACE)); on('sh-full', () => setView(VIEW_FULL));
-  on('sh-buy', shopBuy);
+  on('sh-buy', shopBuy); on('sh-undo', shopUndo);
   on('go-social', () => uiShow('social', 'so-back')); on('so-back', uiBack);
   on('cr-done', uiBack); on('cr-rand', randomLook); on('v-face', () => setView(VIEW_FACE)); on('v-full', () => setView(VIEW_FULL));
   for (const b of $('cats').children) b.addEventListener('click', () => setCat(b.dataset.cat));

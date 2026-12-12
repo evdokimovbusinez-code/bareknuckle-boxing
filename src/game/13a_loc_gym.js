@@ -71,8 +71,15 @@ Object.assign(LOCS.gym, {
       boards.forEach(([bg, ink, txt], i) => { const x = i * pw;
         c.fillStyle = bg; c.fillRect(x, 0, pw, bh); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, 0, 5, bh); c.fillRect(x + pw - 5, 0, 5, bh); c.fillRect(x, bh - 26, pw, 26);
         c.fillStyle = ink; c.globalAlpha = 0.5; c.fillRect(x + 22, 30, pw - 44, 5); c.fillRect(x + 22, bh - 62, pw - 44, 5); c.globalAlpha = 0.92;
-        c.font = font(150); c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = c.measureText(txt).width, k = Math.min(1, (pw - 60) / tw);
-        c.save(); c.translate(x + pw / 2, bh * 0.47); c.scale(k, Math.min(1.25, 1 / Math.max(k, 0.6))); c.fillText(txt, 0, 0); c.restore(); c.globalAlpha = 1; });
+        c.font = font(108); c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = c.measureText(txt).width, k = Math.min(1, (pw - 60) / tw);
+        c.save(); c.translate(x + pw / 2, bh * 0.47); c.scale(k, 0.93); c.fillText(txt, 0, 0); c.restore(); c.globalAlpha = 1;
+        // Backlit fascia. Keep the horizon dark, not a white stripe behind
+        // the fighters. The LED dots are baked once, not screen-space noise.
+        c.fillStyle='rgba(4,8,18,.35)'; c.fillRect(x,0,pw,bh);
+        c.fillStyle=i%2?'#ff754c':'#69caff';
+        for(let j=0;j<13;j++)c.fillRect(x+22+j*(pw-42)/13,12,(pw-42)/13-4,6);
+        for(let v=0;v<bh;v+=7){c.fillStyle='rgba(0,0,0,.13)';c.fillRect(x,v,pw,2);}
+        const glow=c.createLinearGradient(0,0,0,bh);glow.addColorStop(0,i%2?'#ff59234a':'#347bd445');glow.addColorStop(.5,'#090c1500');glow.addColorStop(1,'#020414a0');c.fillStyle=glow;c.fillRect(x,0,pw,bh); });
       for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(0,0,0,${R() * 0.22})`; c.fillRect(R() * w, R() * bh, 1 + R() * 3, 1 + R() * 2); }
       c.fillStyle = '#040506'; c.fillRect(0, bh, w, h - bh);
     });
@@ -165,7 +172,7 @@ Object.assign(LOCS.gym, {
       for (let i = 0; i < 150; i++) { const x = N() * w, y = N() * h, r = 8 + N() * 44, a = 0.05 + N() * 0.16; for (const [ox, oy] of [[0, 0], [-w, 0], [0, -h], [-w, -h], [w, 0], [0, h]]) { const gr = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r); } } });
     noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.colorSpace = THREE.NoColorSpace;
     this.uF = { value: new THREE.Vector4(1, 1, 1, 1) };
-    this.cone = staticMesh(geoMerge(coneG), new THREE.ShaderMaterial({ uniforms: { uN: { value: noise }, uT: CROWD.u.uT, uCol: { value: new THREE.Color('#ffe6c4') }, uK: { value: 0.18 }, uF: this.uF },   // uK by eye: 0.11 is not seen behind the fighters, 0.32 veils the whole frame
+    this.cone = staticMesh(geoMerge(coneG), new THREE.ShaderMaterial({ uniforms: { uN: { value: noise }, uT: CROWD.u.uT, uCol: { value: new THREE.Color('#c4deff') }, uK: { value: 0.103 }, uF: this.uF },   // uK by eye: 0.11 is not seen behind the fighters, 0.32 veils the whole frame
       vertexShader: GYM_BEAM_VS, fragmentShader: GYM_BEAM_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.cone.renderOrder = 4; g.add(this.cone);
     yield 'rig';

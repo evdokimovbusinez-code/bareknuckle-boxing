@@ -5,8 +5,20 @@
    (shopOpen). Free things (price 0) are in the list as «базовое», career rewards are shown locked with the fight they come from.
    R-21: every card has a 128×128 picture of the thing on the man (thStep, below) and the marks «новое» (available, not yet seen in the
    shop: PROF.seen) and «хватает» (not owned, the cash covers the price). */
-const SHOP = { cat: 'top', pick: null, sel: null, snap: null };
+const SHOP = { sort: 'bell', cat: 'top', pick: null, sel: null, snap: null };
 const SHOP_CATS = [...WCATS, 'hands'];
+const FIT_LONG=new Set(['bellRush','bellDash','bellStone','jeans','sweat','trackP','cargoL']);
+const FIT_HIGH=new Set(['bellKing','bellSprint','bellLine','bellDawn','bootsHi','hiTop','combat']);
+function fitPair(cat,look){
+  if(!FIT_LONG.has(wearGet(look,'bottom').id)||!FIT_HIGH.has(wearGet(look,'shoes').id))return '';
+  if(cat==='shoes'){look.bottom={id:'shorts',color:'black'};return 'Чтобы обувь не пересекала брюки, примерка с шортами.';}
+  if(cat==='bottom'){look.shoes={id:'none'};return 'Высокая обувь снята: выбери низкие кеды для этих брюк.';}
+  return '';
+}
+function restoreShopLook(from){
+  for(const k of Object.keys(LOOK))if(!Object.prototype.hasOwnProperty.call(from,k))delete LOOK[k];
+  Object.assign(LOOK,JSON.parse(JSON.stringify(from)));
+}
 const SHOP_HANDS = { yaw: 0.85, zoom: 0.82 };   // the gloves with the man still in his cap: not as close as the creator's VIEW_HANDS
 const shopCur = cat => cat === 'hands' ? (LOOK.hands || 'wraps') : wearGet(LOOK, cat).id;
 const shopList = cat => [...(WNONE[cat] ? [{ id: 'none', label: WNONE[cat], free: 1 }] : []), ...wearItems(cat).filter(i => !i.noShop)];
@@ -14,19 +26,22 @@ function shopTry(cat, id) {   // put it on (nothing is paid)
   if (cat === 'hands') LOOK.hands = id;
   else if (id === 'none') LOOK[cat] = { id: 'none' };
   else { const it = ITEMS[id], old = wearGet(LOOK, cat); LOOK[cat] = { id, color: old.color && (old.id === id || wearColors(it).includes(old.color)) ? old.color : it.colors[0] }; }   // the colour stays while trying things on
-  P1.applyLook(LOOK);
+  SHOP.fit=fitPair(cat,LOOK);P1.dress(LOOK);P1.simReset=true;
 }
 function shopEnter() {
-  SHOP.snap = JSON.parse(JSON.stringify(LOOK)); shopSeenStart(); thOpen(); clothShop();   // (issue 86: the Blender garments are fetched for their pictures)
+  SHOP.snap = JSON.parse(JSON.stringify(LOOK)); savedLookOverride=SHOP.snap;SHOP.fit=''; shopSeenStart(); thOpen(); clothShop();   // (issue 86: the Blender garments are fetched for their pictures)
   if (SHOP.pick) { shopTry(SHOP.cat, SHOP.pick); SHOP.pick = null; }
   setView(SHOP.cat === 'head' || SHOP.cat === 'eyes' ? VIEW_FACE : SHOP.cat === 'hands' ? SHOP_HANDS : VIEW_FULL);
   shopRender();
 }
-function shopLeave() {   // what is worn but not owned goes back to what was worn before
-  const S = SHOP.snap; if (!S) return;
-  for (const c of WCATS) { const w = wearGet(LOOK, c); if (w.id !== 'none' && !itemOwned(w.id)) LOOK[c] = S[c]; }
-  if (!itemOwned(LOOK.hands || 'wraps')) LOOK.hands = S.hands || 'wraps';
-  SHOP.snap = null; P1.applyLook(LOOK); shopSeenEnd(); save(); thSave();
+function shopUndo(){
+  if(!SHOP.snap)return;
+  restoreShopLook(SHOP.snap);SHOP.fit='';P1.applyLook(LOOK);shopRender();
+}
+function shopLeave(){
+  if(!SHOP.snap)return;
+  restoreShopLook(SHOP.snap);SHOP.snap=null;savedLookOverride=null;
+  P1.applyLook(LOOK);shopSeenEnd();save();thSave();
 }
 function shopOpen(cat, id) { SHOP.cat = cat; SHOP.pick = id || null; uiShow('shop', 'sh-buy'); }
 function shopRender() {
@@ -35,12 +50,14 @@ function shopRender() {
   swatches('o-scat', SHOP_CATS.map(c => ({ id: c, label: WCAT_LABEL[c] })), () => cat, v => { SHOP.cat = v; shopRender(); setView(v === 'head' || v === 'eyes' ? VIEW_FACE : v === 'hands' ? SHOP_HANDS : VIEW_FULL); }, true, true);
   if (SHOP.shown) { SHOP.shown.add(cat); shopCatMarks(); }
   swatches('o-ssort', WSORT, () => SHOP.sort || 'all', v => { SHOP.sort = v; setTimeout(shopRender, 0); }, true, true);   // order of the cards (04l_wardrobe3.js)
-  const box = $('o-sitems'); box.textContent = ''; SHOP.sel = cur; if (UI.scr === 'shop' || SHOP.snap) thQueue(cat);
+  const box = $('o-sitems'), sc=box.dataset.category===cat ? box.scrollTop : 0; box.textContent = ''; box.dataset.category=cat; SHOP.sel = cur; if (UI.scr === 'shop' || SHOP.snap) thQueue(cat);
   const all = shopList(cat), none = all.filter(i => i.id === 'none');
   [...none, ...wearSort(all.filter(i => i.id !== 'none'), SHOP.sort, SHOP.fresh)].forEach((it, i) => {
     const own = it.free || itemOwned(it.id), b = document.createElement('button'); b.type = 'button'; b.className = 'shc' + (own ? ' own' : it.reward ? ' lock' : '');
-    b.setAttribute('aria-pressed', String(it.id === cur));
-    const th = document.createElement('i'), k = thKey(cat, it.id), u = TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
+    b.dataset.item=it.id; b.setAttribute('aria-pressed', String(it.id === cur));
+    // Render new garment photos at build time. A phone opening a fresh profile
+    // no longer needs to dress and draw 33 extra off-screen fighters.
+    const th = document.createElement('i'), k = thKey(cat, it.id), u = it.v === 4 ? 'assets/bell-cards/'+it.id+'.webp' : TH.mem.get(k); th.className = 'th'; th.dataset.k = k; if (u) th.style.backgroundImage = `url(${u})`; b.append(th);   // R-21: the picture (thStep fills it in)
     if (SHOP.fresh && SHOP.fresh.has(it.id)) { const n = document.createElement('em'); n.className = 'nw'; n.textContent = 'новое'; b.append(n); }
     if (it.brand) { const im = document.createElement('img'); im.src = brandIcon(it.brand); im.alt = ''; b.append(im); }
     const t = document.createElement('b'); t.textContent = it.label; b.append(t);
@@ -52,6 +69,7 @@ function shopRender() {
     b.onclick = () => { shopTry(cat, it.id); shopRender(); const n = $('o-sitems').children[i]; n && n.focus({ preventScroll: true }); };
     box.appendChild(b);
   });
+  box.scrollTop=sc;
   const it = ITEMS[cur], cols = cat !== 'hands' && it && it.cat === cat ? wearColors(it).map(id => { const c = wearColor(it, id); return { id, c: c.c, label: c.label || id, pat: c.pat }; }) : [];
   swatches('o-scolor', cols, () => wearGet(LOOK, cat).color || (it && it.colors[0]), v => { LOOK[cat] = { ...wearGet(LOOK, cat), id: it.id, color: v }; });
   wearPatRow('o-spat', cat !== 'hands' && it && it.cat === cat ? it : null, () => wearGet(LOOK, cat), v => { LOOK[cat] = { ...wearGet(LOOK, cat), pat: v }; });
@@ -59,15 +77,24 @@ function shopRender() {
   $('o-scolor').parentElement.hidden = !cols.length;
   // the buy button: what it says depends on the item
   const buy = $('sh-buy'), own = !it || itemOwned(cur), left = it && !own && !it.reward ? it.price - PROF.cash : 0;
-  buy.disabled = own || !!(it && it.reward) || left > 0;
-  buy.textContent = !it ? 'Без вещи' : own ? (it.price ? 'Уже есть' : 'Базовое') : it.reward ? 'Награда за карьеру' : left > 0 ? 'Не хватает ' + cash(left) : 'Купить · ' + cash(it.price);
-  $('o-snote').textContent = !it ? 'снять вещь — бесплатно' : it.reward && !own ? `откроется после ${it.reward}-й победы в карьере (сейчас ${careerWins()})` : own ? 'надето на бойце — выйди из магазина, чтобы оставить' : 'примерка: купи, чтобы оставить';
+  buy.disabled = !own && (!!it?.reward || left > 0);
+  buy.textContent = own ? 'Надеть' : it.reward ? 'Награда за карьеру' : left > 0 ? 'Не хватает ' + cash(left) : 'Купить · ' + cash(it.price);
+  $('o-snote').textContent = !it ? 'снять вещь — бесплатно' : it.reward && !own ? `откроется после ${it.reward}-й победы в карьере (сейчас ${careerWins()})` : own ? 'Примерка. Нажми «Надеть», чтобы оставить.' : 'примерка: купи, чтобы оставить';
+  if(SHOP.fit)$('o-snote').textContent=SHOP.fit;
+  if(it?.v===4 && !own && !SHOP.fit){
+    const ch=STORY.chapters.findIndex(c=>c.gift===it.id);
+    if(ch>=0) $('o-snote').textContent='Можно получить бесплатно: пройди главу '+(ch+1)+' в «Истории».';
+  }
 }
-function shopBuy() {
-  const cat = SHOP.cat, id = shopCur(cat), it = ITEMS[id]; if (!it || itemOwned(id) || it.reward || PROF.cash < it.price) return;
-  PROF.cash -= it.price; PROF.own[id] = 1; SHOP.snap[cat === 'hands' ? 'hands' : cat] = cat === 'hands' ? id : { ...wearGet(LOOK, cat) };
-  save(); sfx.thud(0.4, true); shopRender(); updateMenu(); msg('Куплено: ' + it.label, 'tip');
-  const n = $('sh-buy'); !n.disabled ? n.focus() : $('shop-back').focus();
+function shopBuy(){
+  if(!SHOP.snap)return;
+  const cat=SHOP.cat,id=shopCur(cat),it=ITEMS[id],pay=!!(it&&!itemOwned(id));
+  if(pay&&(it.reward||PROF.cash<it.price))return;
+  if(pay){PROF.cash-=it.price;PROF.own[id]=1;}
+  SHOP.snap[cat==='hands'?'hands':cat]=cat==='hands'?id:{...wearGet(LOOK,cat)};
+  fitPair(cat,SHOP.snap);
+  save();sfx.thud(.4,true);shopUndo();updateMenu();
+  msg(pay?'Куплено: '+it.label:'Образ сохранён','tip');
 }
 /* ── R-21 «новое»: what is available (not locked) and was never on screen in the shop. The first visit of a save sees everything
    available as known (so «новое» means: a reward that opened since, or a thing added by an update). Seen = its category was shown. */
@@ -131,7 +158,7 @@ function thSave() {   // only the keys of today's items and man: old pictures go
 function thOpen() { thLoad(); TH.q = []; TH.wait = 1; }   // the frame that builds the screen draws no picture
 function thQueue(cat) {   // the shown category first, then the others (they are ready by the time the player gets there)
   const q = [], had = new Set();
-  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
+  for (const c of [cat, ...SHOP_CATS.filter(c => c !== cat)]) for (const it of shopList(c)) { if (it.v === 4) continue; const k = thKey(c, it.id); if (!TH.mem.has(k) && !had.has(k)) { had.add(k); q.push({ cat: c, id: it.id, k }); } }
   TH.q = q;
 }
 const _thT = new V3(), _thD = new V3(), _thB = new V3(), _thC = new THREE.Color();

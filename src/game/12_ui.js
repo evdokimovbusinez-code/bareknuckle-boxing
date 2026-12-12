@@ -62,6 +62,8 @@ function ctxReset() {
 function ctxShow(H) {
   const el = $('ctxh'); if (!el) return;
   if (H) el.innerHTML = TOUCH ? H.t : H.k;
+  const direct={body:'Удар в корпус: <b>КОРПУС</b>',jab:'Быстрый удар: <b>ДЖЕБ</b>',dodge:'Нажми <b>УКЛОН</b>',power:'Соперник пошатнулся: попробуй <b>ХУК</b>'};
+  if(H&&usesDirect()&&direct[H.id])el.innerHTML=direct[H.id];
   el.classList.toggle('show', !!H);
 }
 function ctxHintTick(dt) {
@@ -92,16 +94,17 @@ const punchMod = () => {
   return { body: down, pow: up };
 };
 const blip = (el, ms = 110) => { if (!el) return; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), ms); };
-const press = (type, n, el) => {
+const press = (type, n, el, direct = null) => {
   if (G.paused) return;
   noteAct();
   if (G.state === 'kd' && G.kd && G.kd.def === P1 && type === 'punch') { G.kd.mash = Math.min(G.kd.mash + 0.3, 6); blip(el); return; }
   if (G.state !== 'fight' && !(type === 'punch' && followOK(P1))) return;
   let body = false, pow = false;
-  if (type === 'punch') { const m = punchMod(); body = m.body; pow = m.pow; ctlLog(n, body, pow); }
+  if (type === 'punch') { const m = direct || punchMod(); body = m.body; pow = m.pow; ctlLog(n, body, pow); }
   if (type === 'dodge') { Q.length = 0; tutAct('dodge', n); }   // (issue 45) the tutorial reads dodges here too
   if (NET.guest) { netSendPress(type, n, body, pow); blip(el); return; }   // issue 49: the guest's press goes to the host, not into Q
-  if (Q.length < 2) Q.push({ type, name: n, at: G.real, body, pow });
+  if (direct) Q.length = 0;
+  if (Q.length < 2) Q.push({ type, name: n, at: G.real, body, pow, direct: !!direct });
   blip(el);
 };
 /* the punch zone: six 60° sectors, a narrow ±15° band about straight up = cross, about straight down = nothing,
@@ -143,12 +146,13 @@ const punchFromSwipe = (dx, dy) => {
     });
     for (const ev of ['pointerup', 'pointercancel']) pzone.addEventListener(ev, e => {
       if (!g || e.pointerId !== g.id) return;
-      if (!g.swiped) fire('jab');       // a still tap = a jab, so it can be tapped quickly
+      if (ev==='pointerup' && !g.swiped) fire('jab');       // a still tap = a jab, so it can be tapped quickly
       g = null;
     });
   }
 }
-const setBlock = v => { if (NET.guest) netBlock(v); if (P1) P1.blocking = v && G.state === 'fight'; const b = $('block-btn'); b && b.classList.toggle('on', !!v); };
+function usesDirect(){return TOUCH && OPT.touchMode!=='gestures';}
+const setBlock = v => { if (NET.guest) netBlock(v); if (P1) P1.blocking = v && G.state === 'fight'; for(const id of ['block-btn','direct-block']) $(id).classList.toggle('on',!!v); };
 // block: hold the button (or space)
 { const bb = $('block-btn'); bb.addEventListener('pointerdown', e => { e.preventDefault(); try { bb.setPointerCapture(e.pointerId); } catch (_) {} setBlock(true); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) bb.addEventListener(ev, () => setBlock(false)); }
@@ -176,7 +180,7 @@ const setMove = () => { if (NET.guest) netMove(); if (!P1) return; const x = MV.
     knob.style.transform = `translate(${(dx * 60).toFixed(0)}%,${(dy * 60).toFixed(0)}%)`; MV.sx = dx; MV.sy = -dy; setMove();
   };
   const begin = e => {
-    if (!TOUCH || e.pointerType === 'mouse' || $('pad').hidden || st) return;
+    if (!TOUCH || usesDirect() || e.pointerType === 'mouse' || $('pad').hidden || st) return;
     if (e.target.closest && e.target.closest('button,input,.ui,.result,.rec')) return;
     const p = toLocal(e.clientX, e.clientY);
     if (p.x > VW * 0.5 || p.y < ($('hud').offsetHeight || 64)) return;   // not the right hand's half, not the top HUD strip
@@ -187,7 +191,7 @@ const setMove = () => { if (NET.guest) netMove(); if (!P1) return; const x = MV.
   document.addEventListener('pointermove', e => { if (e.pointerId === id) upd(e); });
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => {
     if (e.pointerId !== id) return;
-    if (st && G.real - st.t < 0.22 && st.peak > 0.6) {   // a flick
+    if (ev==='pointerup' && st && G.real - st.t < 0.22 && st.peak > 0.6) {   // a flick
       const ax = st.dx, ay = st.dy; let d = null;
       if (Math.abs(ax) > Math.abs(ay)) d = ax < 0 ? 'lean' : null; else d = ay > 0 ? 'duck' : (P2 && P2.cur && PUNCH[P2.cur].arm === 'L' ? 'slipR' : 'slipL');
       if (d) press('dodge', d);
@@ -196,6 +200,40 @@ const setMove = () => { if (NET.guest) netMove(); if (!P1) return; const x = MV.
   });
   window.addEventListener('resize', () => { if (id === null) idle(); });
   idle();
+}
+/* Direct mode: independent pointer capture for movement and defence. */
+{
+  const zone=$('move-pad'),knob=zone.querySelector('.knob');
+  let id=null,bid=null;
+  const reset=()=>{id=null;MV.sx=MV.sy=0;setMove();zone.classList.remove('on');knob.style.transform='';};
+  const upd=e=>{
+    const r=zone.getBoundingClientRect(), radial=Math.min(zone.offsetWidth,zone.offsetHeight)*.35;
+    let x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5;
+    if(stage.classList.contains('rot'))[x,y]=[y,-x];
+    const d=Math.hypot(x,y),a=d>0?clamp((d-6)/(radial-6),0,1)/d:0;
+    MV.sx=x*a;MV.sy=-y*a;setMove();
+    knob.style.transform='translate('+(MV.sx*radial)+'px,'+(-MV.sy*radial)+'px)';
+  };
+  zone.addEventListener('pointerdown',e=>{
+    if(id!==null||!usesDirect()||G.paused||$('pad').hidden)return;
+    e.preventDefault();e.stopPropagation();id=e.pointerId;
+    try{zone.setPointerCapture(id);}catch(_){}
+    zone.classList.add('on');upd(e);
+  });
+  zone.addEventListener('pointermove',e=>{if(e.pointerId===id)upd(e);});
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])zone.addEventListener(ev,e=>{if(e.pointerId===id)reset();});
+  for(const b of document.querySelectorAll('.mb-controls [data-strike],#step-btn')){
+    const act=()=>b.dataset.strike?press('punch',b.dataset.strike,b,{body:b.hasAttribute('data-body'),pow:false}):press('dodge','lean',b,{});
+    b.addEventListener('pointerdown',e=>{if(e.button!==0||e.pointerType==='mouse')return;e.preventDefault();e.stopPropagation();act();});
+    b.addEventListener('click',e=>{if(e.detail===0)act();});
+  }
+  const block=$('direct-block');
+  block.addEventListener('pointerdown',e=>{if(bid!==null)return;e.preventDefault();e.stopPropagation();bid=e.pointerId;try{block.setPointerCapture(bid);}catch(_){}setBlock(true);});
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])block.addEventListener(ev,e=>{if(e.pointerId===bid){bid=null;setBlock(false);}});
+  const clear=()=>{reset();bid=null;setBlock(false);};
+  window.addEventListener('blur',clear);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});
+  new MutationObserver(()=>{if($('pad').hidden&&usesDirect())clear();}).observe($('pad'),{attributes:true,attributeFilter:['hidden']});
 }
 /* no page sliding while fighting on a touch screen: the scene and the pad swallow every gesture. Menu screens
    (shop / creator / settings) keep their scrolling — the pad is hidden there, and they are siblings of it. */

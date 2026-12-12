@@ -43,11 +43,12 @@ const EVT = { subs: [], on(f) { this.subs.push(f); }, emit(type, e) { for (const
 const LOOK = { hair: 'brown', skin: 'light', beard: false, bottom: { id: 'shorts', color: 'red' }, guard: 'clear' };   // clothes: { id, color } per category of the registry (04e_wardrobe.js)
 try { const s = JSON.parse(localStorage.getItem('ko-ring') || 'null'); if (s) { Object.assign(LOOK, s.look || {}); G.diff = DIFFS[s.diff] ? s.diff : 'normal'; G.wins = s.wins | 0; G.losses = s.losses | 0; } } catch (e) {}
 G.mode = 'quick'; G.career = 0; G.bagBest = 0; G.userDiff = G.diff; G.loc = 'gym';
-const OPT = { vol: 1, sfxVol: 1, musicVol: 0.7, musicFight: true, shake: true, keys: true, cine: true };   // settings: master / effects / music volume, music during a fight, camera shake, key hints, cutscenes
+const OPT = { vol: 1, sfxVol: 1, musicVol: 0.7, musicFight: true, shake: true, keys: true, cine: true, touchMode: 'buttons' };   // settings: master / effects / music volume, music during a fight, camera shake, key hints, cutscenes
 const PROF = { name: '', nick: '', sig: null, stats: { pow: 0, spd: 0, chin: 0, sta: 0 }, pts: 1, champ: 0, cash: 0, own: {}, eco: 0, soc: null };   // cash, own (bought items), eco (the money system has seen this save): 07b_economy.js
-try { const s = JSON.parse(localStorage.getItem('ko-ring') || 'null'); if (s) { G.career = s.career | 0; G.bagBest = s.bagBest | 0; if (typeof s.loc === 'string') G.loc = s.loc; if (s.opt) { OPT.vol = clamp(+s.opt.vol || 0, 0, 1); OPT.sfxVol = clamp(s.opt.sfxVol === undefined ? 1 : +s.opt.sfxVol, 0, 1); OPT.musicVol = clamp(s.opt.musicVol === undefined ? 0.7 : +s.opt.musicVol, 0, 1); OPT.musicFight = s.opt.musicFight !== false; OPT.shake = s.opt.shake !== false; OPT.keys = s.opt.keys !== false; OPT.cine = s.opt.cine !== false; } if (s.prof) Object.assign(PROF, s.prof, { stats: Object.assign(PROF.stats, s.prof.stats || {}) }); } } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem('ko-ring') || 'null'); if (s) { G.career = s.career | 0; G.bagBest = s.bagBest | 0; if (typeof s.loc === 'string') G.loc = s.loc; if (s.opt) { OPT.vol = clamp(+s.opt.vol || 0, 0, 1); OPT.sfxVol = clamp(s.opt.sfxVol === undefined ? 1 : +s.opt.sfxVol, 0, 1); OPT.musicVol = clamp(s.opt.musicVol === undefined ? 0.7 : +s.opt.musicVol, 0, 1); OPT.musicFight = s.opt.musicFight !== false; OPT.shake = s.opt.shake !== false; OPT.keys = s.opt.keys !== false; OPT.cine = s.opt.cine !== false;OPT.touchMode=s.opt.touchMode==='gestures'?'gestures':'buttons'; } if (s.prof) Object.assign(PROF, s.prof, { stats: Object.assign(PROF.stats, s.prof.stats || {}) }); } } catch (e) {}
 wearMigrate(LOOK);   // old saves kept plain ids (top: 'teeB', shorts: 'red')
-const save = () => { try { localStorage.setItem('ko-ring', JSON.stringify({ look: LOOK, diff: G.mode === 'career' || G.prev ? G.userDiff : G.diff, wins: G.wins, losses: G.losses, career: G.career, bagBest: G.bagBest, prof: PROF, loc: G.prev ? G.prev.loc : G.loc, opt: OPT })); } catch (e) {} };
+let savedLookOverride=null;
+const save = () => { try { localStorage.setItem('ko-ring', JSON.stringify({ look: savedLookOverride || LOOK, diff: G.mode === 'career' || G.prev ? G.userDiff : G.diff, wins: G.wins, losses: G.losses, career: G.career, bagBest: G.bagBest, prof: PROF, loc: G.prev ? G.prev.loc : G.loc, opt: OPT })); } catch (e) {} };
 const careerWins = () => G.career + PROF.champ * LADDER.length;   // wraps unlock by career wins ever
 /* career: a ladder of eight men, each tougher than the last — beat one to get the next; the last one holds the belt.
    The road of a street fighter: the yard (1–2) → tyres and fire (3–4) → the underground parking (5–6) → the warehouse cage (7),
@@ -83,7 +84,11 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
   if (win) G.wins++; else G.losses++;
   let t = '', pts = 0;
   if (G.mode === 'story') { const ch = storyCh();   // issue 51: a story chapter — clear it, the purse is in purse(), the outro comes after the replay
-    if (win) { storyClear(); pts = ch.pts ?? 2; t = `глава «${ch.title}» пройдена`; }
+    G.storyWin = win;
+    if (win) {
+      const first = storyDone() <= G.story;
+      if (ch.gift && ITEMS[ch.gift] && !itemOwned(ch.gift)) { PROF.own[ch.gift] = 1; G.storyGift = ch.gift; }
+      storyClear(); pts = first ? (ch.pts ?? 2) : 0; t = `глава «${ch.title}» пройдена`; }
     else t = `глава «${ch.title}» не пройдена — попробуй ещё`;
   } else if (G.mode === 'career') {
     if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
@@ -396,7 +401,7 @@ function resolveHit(att, name, contact) {
   if (batonArm(att, name)) dmg *= BATON.dmg;   // R-18: the patrolman's baton (04k_baton.js)
   const stamBefore = def.stamina;
   const guardBroken = (def.guardDown || 0) > G.t;   // the next punch after a break gets through clean (issue 41)
-  const blocked = def.blockW > 0.55 && (!def.cur || def.dodge) && !guardBroken;
+  const blocked = !guardBroken && (contact?.guard || (!contact?.current && def.blockW > .55 && (!def.cur || def.dodge)));
   // The raw force of the shot before the guard eats it: it drives the recoil, the breath it costs, the nod and the break.
   // `power` below is computed from the reduced damage, so without this every block would read as the same light jab.
   const bforce = clamp(P.dmg / 18 * (att.punchK ?? 1) * (att.dmgMul || 1) * (counter ? 1.5 : 1), 0.25, 1.6);

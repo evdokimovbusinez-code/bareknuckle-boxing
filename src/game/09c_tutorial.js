@@ -16,7 +16,7 @@ const TUT = {
 /* h = the big hint, k = PC keys, g = the touch gesture, need = how many times the action must be done.
    punch = one name; alt = one of each; mod = 'body' / 'pow' as read by punchMod(); combo = a sequence
    thrown within `within` seconds; block / dodge / approach are checked in tutTick / tutAct. */
-const TUT_STEPS = [
+const TUT_DESK = [
   { key: 'approach', h: 'Подойди к партнёру', k: 'Клавиши: <b>D</b> / <b>→</b> вперёд', g: 'Тач: стик <b>→</b> к партнёру', need: 1 },
   { key: 'jab',    h: 'Джеб ×3',   k: 'Клавиши: <b>U</b> или ЛКМ',          g: 'Тач: свайп <b>↖</b> или тап',   need: 3, punch: 'jab' },
   { key: 'cross',  h: 'Кросс ×3',  k: 'Клавиши: <b>I</b> или ПКМ',          g: 'Тач: свайп <b>↗</b>',           need: 3, punch: 'cross' },
@@ -28,6 +28,15 @@ const TUT_STEPS = [
   { key: 'block',  h: 'Блок: 3 медленных удара', k: 'Клавиши: держать <b>ПРОБЕЛ</b>', g: 'Тач: держать <b>БЛОК</b>', need: 3, block: true },
   { key: 'dodge',  h: 'Уклон ×2', k: 'Клавиши: <b>Q</b> / <b>E</b> / <b>C</b>', g: 'Тач: рывок стика', need: 2, dodge: true },
 ];
+let TUT_STEPS=TUT_DESK;
+const TUT_BUTTONS=TUT_DESK.filter(x=>x.key!=='uppers'&&x.key!=='power').map(x=>{
+  const tips={approach:'Левым пальцем веди стик <b>к партнёру</b>',jab:'Справа: кнопка <b>ДЖЕБ</b>',
+    cross:'Справа: кнопка <b>ПРЯМОЙ</b>',hooks:'Справа: кнопка <b>ХУК</b>',body:'Справа: кнопка <b>КОРПУС</b>',
+    dodge:'Справа: кнопка <b>УКЛОН</b>',combo:'По порядку: <b>ДЖЕБ → ПРЯМОЙ → ХУК</b>'};
+  const v={...x,g:tips[x.key]||x.g};
+  if(x.key==='hooks'){v.h='Хук ×2';v.punch='hookL';delete v.alt;}
+  return v;
+});
 function tutSeen() { try { return localStorage.getItem(TUT_KEY) === '1'; } catch (_) { return false; } }
 function tutSeenSet() { try { localStorage.setItem(TUT_KEY, '1'); } catch (_) {} }
 
@@ -40,6 +49,7 @@ function tutDecline() { tutSeenSet(); window.__tutAsk = false; $('tut-ask').hidd
 /* ─── start / stop: a live sparring state in the gym, but with the AI and damage switched off ─── */
 function tutStart() {
   if (window.__tutOn) return;
+  TUT_STEPS=usesDirect()?TUT_BUTTONS:TUT_DESK;
   tutSeenSet();
   window.__tutAsk = false; $('tut-ask').hidden = true;
   TUT.prevMode = G.mode; TUT.p2speed = P2.speed;

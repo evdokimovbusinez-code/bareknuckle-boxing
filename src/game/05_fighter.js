@@ -105,7 +105,7 @@ class Fighter {
       this.skinMats.push(m); return skinify(m, key === 'head' ? this.u : null, this.flesh.u);
     });
     g.updateMatrixWorld(true);
-    this.hip = B.CC_Base_Hip; this.head = B.CC_Base_Head; this.boneRoot = B.CC_Base_BoneRoot;
+    this.hip = B.CC_Base_Hip; this.fitHip=this.hip.position.clone(); this.head = B.CC_Base_Head; this.boneRoot = B.CC_Base_BoneRoot;
     this.rootQ0 = this.boneRoot.parent.getWorldQuaternion(new Quat()); this.BRinv = this.boneRoot.matrixWorld.clone().invert();
     this.rb = RJ.map(n => B['CC_Base_' + n]);
     this.allBones = []; this.cc.traverse(o => { if (o.isBone) this.allBones.push(o); });
@@ -202,7 +202,7 @@ class Fighter {
     for (const k of PN) { const cl2 = T.clips2[k] || (T.clips2[k] = T.clips[k].clone()); this.inst[k] = [T.clips[k], cl2].map(c => { const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.wA.set(a, 0); return a; }); this.act[k] = this.inst[k][0]; this.w[k] = 0; }
 
     // bk: the guard recoil — a stiff, well-damped spring that carries the gloves back after a shot lands on them (issue 41)
-    this.sp = { hp: new Spring(170, 7), hy: new Spring(150, 8), hr: new Spring(170, 7), sp: new Spring(90, 8), sr: new Spring(90, 8), hz: new Spring(120, 13), bk: new Spring(900, 34) };
+    this.sp = { hp: new Spring(170, 7), hy: new Spring(150, 8), hr: new Spring(170, 7), sp: new Spring(90, 8), sr: new Spring(90, 8), hz: new Spring(120, 13), bk: new Spring(900, 34), land: new Spring(510, 24), counter: new Spring(310, 23) };
     this.jp = Array.from({ length: 17 }, () => new V3()); this.jo = Array.from({ length: 17 }, () => new V3()); this.jdt = 1 / 60;
     this.headNow = new V3(0, 1.6, 0); this.headNeutral = new V3(0, 1.6, 0); this.aimV = new V3(); this.aimTarget = null; this.aimW = 0; this.aimArm = 'L';
     this.rag = new Ragdoll(this); this.face = new Face(this); this.ph = rr() * 6; this.speed = 1.5; this.simReset = true; this.rootZ = 1;
@@ -513,7 +513,7 @@ class Fighter {
     // out of gas: the fist travels wide and lands roughly where it was meant to
     const ex = this.tired ? 1 : clamp((25 - this.stamina) / 25, 0, 1) * 0.5;
     this.aimJit = (this.aimJit || new V3()).set((rr() - 0.5) * 0.14, (rr() - 0.5) * 0.12, (rr() - 0.5) * 0.1).multiplyScalar(ex); this.wide = ex;
-    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.punchId++; this.dodge = null; this.aimArm = P.arm;
+    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.punchId++; this.ctPrev=null; this.dodge = null; this.aimArm = P.arm;
     this.bodyShot = (P.type === 'straight' || P.type === 'hook') && this.wantBody; this.wantBody = false;
     if (this.bodyShot) { const kn = this.knuckle(_v1), o = this.other.ribs; this.ribIdx = o[0].w.distanceTo(kn) < o[1].w.distanceTo(kn) ? 0 : 1; }
     this.stamina = Math.max(0, this.stamina - P.sta * (1 - 0.05 * SK(this, 'sta')) * (this.heavy ? 1.7 : 1)); this.staT = G.t + 0.55 + (this.stamina < 10 ? 0.35 : 0);
@@ -610,7 +610,7 @@ class Fighter {
   animate(dt) {
     let sum = 0;
     for (const n of PN) { let wn = 0; for (const a of this.inst[n]) { let w = this.wA.get(a); const tgt = this.cur === n && this.act[n] === a && !(this.release && this.relN === n) ? 1 : 0;
-      w = tgt > w ? Math.min(tgt, w + dt / 0.08) : Math.max(tgt, w - dt / 0.24); this.wA.set(a, w); sum += w; wn += w; } this.w[n] = wn; }
+      w = tgt > w ? Math.min(tgt, w + dt / (this===P1&&synchronousContact(this)&&!this.heavy?.06:.08)) : Math.max(tgt, w - dt / 0.24); this.wA.set(a, w); sum += w; wn += w; } this.w[n] = wn; }
     const k = sum > 1 ? 1 / sum : 1; this.rootZ = 1;
     for (const n of PN) for (const a of this.inst[n]) { const w = this.wA.get(a) * k; a.setEffectiveWeight(w); if (w <= 0 && !(this.cur === n && this.act[n] === a) && a.isRunning()) a.stop(); this.rootZ += w * (PUNCH[n].rootZ - 1); }
     this.act.idle.setEffectiveWeight(Math.max(0.0001, 1 - Math.min(1, sum)));
@@ -619,6 +619,11 @@ class Fighter {
   retarget() {
     this.src.updateMatrixWorld(true);
     for (const p of this.pairs) { p.S.getWorldQuaternion(p.tw); p.tw.multiply(p.qsRestInv).multiply(p.R0).multiply(p.qcRest); }
+    // The source animation maps Hips to CC_Base_Hip, not to its Pelvis
+    // helper. Leaving last frame's procedural yaw on this unmapped bone
+    // accumulates over a combo and corkscrews the waistband and thighs.
+    const pelvis=this.bones.CC_Base_Pelvis;
+    if(pelvis && !this.pairBy.has(pelvis)) pelvis.quaternion.copy(this.bindQ.get(pelvis));
     this.walk(this.boneRoot, this.rootQ0);
     this.hipModel.setFromMatrixPosition(this.srcHip.matrixWorld).multiplyScalar(this.hipRatio); this.hipModel.z = Math.min(this.hipModel.z * this.rootZ, 0.36);
     this.setHip(this.hipModel);
@@ -718,12 +723,12 @@ class Fighter {
     if (this.cur) {
       const P = PUNCH[this.cur], t = this.act[this.cur].time, sc = (this.tsBase || 1) * (t < P.impact ? (this.tsWind || 1) : FOLLOW_K); this.act[this.cur].setEffectiveTimeScale(sc); this.aImpactIn = (P.impact - t) / Math.max(0.3, sc);
       // the punch lands when the knuckles actually touch the face (or ribs); if they never do, it is decided at the end of the window
-      if (!this.resolved && t >= P.impact - 0.14) { const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
+      if (!synchronousContact(this) && !this.resolved && t >= P.impact - 0.14) { const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
         // no touch by the end of the swing: a graze if the knuckles were within a few cm, otherwise it is thin air
         // (R-25: a P2P guest only predicts the swing of his own man — whether it landed is the host's call, here it just times the recovery)
         const hit = c || (BAG.on ? bagMiss(this) < 0.14 : this.other.ko || nearMiss(this, this.other) < (PUNCH[this.cur].type === 'upper' ? 0.1 : 0.06));
         if (NET.guest) this.whiff = !hit; else if (hit) resolveHit(this, this.cur, c); else whiffPunch(this); } }
-      if (this.cur) { if (!this.release && t >= P.impact + (this.whiff ? 0.3 : 0.15)) { this.release = true; this.relN = this.cur; } if (this.release && this.relN === this.cur && t >= P.impact + (this.whiff ? 0.52 : 0.25)) this.cur = null; }
+      if (this.cur && this.resolved) { if (!this.release && t >= P.impact + (this.whiff ? (synchronousContact(this)?.20:.30) : .13)) { this.release = true; this.relN = this.cur; } if (this.release && this.relN === this.cur && t >= P.impact + (this.whiff ? (synchronousContact(this)?.37:.52) : .24)) this.cur = null; }
     }
     if (this.daze > 0) { this.daze = Math.max(this.hp < 25 ? 0.5 : 0, this.daze - dt * 0.1);
     }
@@ -758,28 +763,35 @@ class Fighter {
     // #87 (05b_motion.js): the punch's drive from the legs, the stance rhythm
     const FP = formPunch(this, _fmP), RY = formRhythm(this, dz, _fmR); this.heelUp = FP.heel;
     const s = this.sp; let live = duck + lean + Math.abs(slip) + guardW + dz + FP.any + Math.abs(RY.y) + Math.abs(RY.z);   // s.bk (the recoil) also feeds live below
-    for (const k in s) { const q = s[k]; if (dt > 0) { const n = dt > 0.02 ? 2 : 1; for (let i = 0; i < n; i++) q.step(dt / n); } live += Math.abs(q.x) + Math.abs(q.v) * 0.01; }
+    for (const k in s) { const q = s[k]; if (dt > 0) q.step(dt); live += Math.abs(q.x) + Math.abs(q.v) * 0.01; }
     const B = this.bones;
     if (live > 1e-4) {
       const fL = B.CC_Base_L_Foot, fR = B.CC_Base_R_Foot;
       const tL = this.mpos(fL, _po1), tR = this.mpos(fR, _po2), qL = this.mquat(fL, _poq1), qR = this.mquat(fR, _poq2);
       // R-12: out of a dodge the hips sit down at most STANCE.restDrop (guard + shell + daze + rubber legs used to stack to ~0.2 m)
-      const drop = -0.26 * duck - 0.04 * lean - (0.05 + FORM.slipDrop) * Math.abs(slip) - 0.06 * this.blockW - 0.07 * dz + 0.015 * sw2 + RY.y;
+      const drop = -0.26 * duck - 0.04 * lean - (0.05 + FORM.slipDrop) * Math.abs(slip) - 0.06 * this.blockW - 0.07 * dz + 0.015 * sw2 + RY.y + FP.load + clamp(s.land.x,-0.016,0.004);
       _v1.copy(this.hipModel); _v1.y = formHipY(this, _v1.y, FP, dt);
       this.setHip(_v1.add(_v2.set(0.09 * slip + 0.03 * sw, this.dodge ? drop : Math.max(drop, -STANCE.restDrop), -0.11 * duck - 0.13 * lean + clamp(s.hz.x, -0.12, 0.12) + RY.z + FP.fwd)));
       // #87: the hips turn into a punch (the legs follow by IK below, the feet stay planted)
       if (B.CC_Base_Pelvis && FP.yaw) this.rot(B.CC_Base_Pelvis, 0, 0.45 * FP.yaw, 0);
       // a shot on the guard rocks the trunk back behind the gloves (the recoil spring), on top of the standing reactions
-      this.rot(B.CC_Base_Waist, 0.22 * duck - 0.20 * lean + 0.06 * this.blockW + 0.4 * s.sp.x + 0.07 * sw2 - 0.5 * rc + FORM.slipBend * Math.abs(slip) + 0.6 * FP.pitch, 0.55 * FP.yaw + RY.yaw, 0.4 * s.sr.x - 0.2 * slip - 0.12 * sw);
+      this.rot(B.CC_Base_Waist, 0.22 * duck - 0.20 * lean + 0.06 * this.blockW + 0.4 * s.sp.x + 0.07 * sw2 - 0.5 * rc + FORM.slipBend * Math.abs(slip) + 0.6 * FP.pitch, 0.55 * FP.yaw + RY.yaw + clamp(s.counter.x,-0.038,0.038), 0.4 * s.sr.x - 0.2 * slip - 0.12 * sw);
       this.rot(B.CC_Base_Spine01, 0.16 * duck - 0.18 * lean + 0.08 * this.blockW - 0.7 * rc + 0.4 * FP.pitch, 0.45 * FP.yaw, -0.14 * slip);
       // issue 90: no nose-dive into a punch — the waist takes back the chest's pitch above FORM.pitchMax
       if (FORM.on && FP.any > 0.01) { const ex = chestPitch(this) - FORM.pitchMax; if (ex > 0) this.rot(B.CC_Base_Waist, -ex * Math.min(1, FP.any), 0, 0); }
       this.rot(B.CC_Base_Spine02, 0.10 * duck - 0.14 * lean + 0.6 * s.sp.x - 0.9 * rc, 0, 0.6 * s.sr.x - 0.1 * slip - 0.06 * sw);
-      this.rot(B.CC_Base_NeckTwist01, -0.25 * duck + 0.2 * lean + 0.45 * s.hp.x - 0.3 * rc - 0.6 * chin, 0.4 * s.hy.x, 0.45 * s.hr.x);
+      this.rot(B.CC_Base_NeckTwist01, -0.25 * duck + 0.2 * lean + 0.45 * s.hp.x - 0.3 * rc - 0.6 * chin, 0.4 * s.hy.x - RY.yaw*0.42 - s.counter.x*0.5, 0.45 * s.hr.x);
       // shaking it off: a hard one landed, half a second later the head shakes (5–6 Hz, three swings) — "I'm fine"
       const sk = G.t - (this.shakeT ?? -9), shake = sk > 0.35 && sk < 1.0 ? 0.16 * Math.sin((sk - 0.35) * 34) * (1 - (sk - 0.35) / 0.65) : 0;
       // the chin tucks a little in the high guard and nods back on the recoil — with the guard lift above, the eyes stay on the opponent
       this.rot(this.head, s.hp.x + 0.12 * dz + 0.03 * this.blockW - 0.6 * rc - 0.4 * chin + (FORM.on ? FORM.chin * (1 - Math.min(1, FP.any)) * (1 - this.blockW) * (1 - Math.min(1, dz)) : 0), s.hy.x + shake, s.hr.x + 0.15 * sw);
+      // Breathing is staggered across shoulders and guard; never move the
+      // punching hand at contact or shift the planted feet.
+      for (const side of ['L','R']) {
+        const shoulder=B['CC_Base_'+side+'_Clavicle'];
+        const direction=side==='L'?1:-1;
+        if(shoulder) this.rot(shoulder,0,0,direction*(RY.breath+FP.coil*direction));
+      }
       // shoulders come up round the tucked chin — a symmetric, mirrored lift of the shoulder girdle
       if (this.blockW > 0.02) for (const S of ['L', 'R']) {
         const cl = B[`CC_Base_${S}_Clavicle`]; if (cl) this.rot(cl, 0, 0, (S === 'L' ? 1 : -1) * 0.055 * this.blockW);
@@ -809,6 +821,11 @@ class Fighter {
       g.x += side * 0.27 * fly; g.y -= 0.17 * fly; g.z -= 0.05 * fly;   // broken: flung out to the sides
       const W = Math.max(guardW, stW);
       if (stW > guardW) g.lerp(_fmS.fromArray(S === 'L' ? FORM.lead : FORM.rear).add(hc), 1 - guardW / W);   // the stance guard under the block (the block alone at guardW = 1)
+      if(stW>0) {
+        const drift=stW*(1-this.blockW);
+        g.y+=drift*(RY.breath*0.48+side*RY.yaw*.078);
+        g.z+=drift*side*RY.survey;
+      }
       hand.lerp(g, W).add(_v5.set(0, (-0.2 * dz - 0.11 * tiredSag - 0.34 * stareDown) * (1 - guardW), 0.03 * dz - 0.03 * tiredSag - 0.06 * stareDown));   // dazed or out of breath: the hands come down
       const A = B[`CC_Base_${S}_Upperarm`], Fn = B[`CC_Base_${S}_Forearm`];
       // elbow hint: down at the ribs, a little in and forward of the shoulder; the forearm ends up vertical
@@ -940,14 +957,25 @@ class Fighter {
       const pinned = _v4; let dY = 0, hl = false;   // the ankle's target (world) and how far the foot is turned off its animated heading (about y); hl: #87 heel lift
       if (st) {   // stepping: the foot travels from where it stood to where it should stand, lifting off the canvas on the way
         // R-12: the foot comes off the canvas first and only then travels (it used to skate the first few cm at floor height)
-        st.t += dt / st.T; const k = sstep(STANCE.liftT, GAIT.land, Math.min(1, st.t)), lift = 0.055 * Math.pow(Math.sin(Math.PI * Math.min(1, st.t)), 0.6);
+        st.t += dt / st.T;
+        const phase=Math.min(1,st.t), k=sstep(STANCE.liftT,GAIT.land,phase);
+        // Keep a 55 mm base arc for toe clearance even on short lateral pivots.
+        if(st.arc==null) st.arc=clamp(st.from.distanceTo(D[i])*0.065+0.048,0.055,0.074);
+        const arc=phase+.012*Math.sin(Math.PI*phase);
+        const lift=st.arc*Math.pow(Math.max(0,Math.sin(Math.PI*arc)),.56);
         // #83: the spot is fixed once the foot has got there (GAIT.land of the step) — it comes down onto it, it does not chase the
         // moving spot over the last few millimetres above the canvas (it slid ~2 cm a frame into the stance at full speed)
         if (st.t >= GAIT.land && !st.to) st.to = D[i].clone();
         const to = st.to || D[i];
         pinned.copy(st.from).lerp(to, k); pinned.y = N[i].y + lift; pinned.applyMatrix4(ARENA.matrixWorld);
         dY = st.d0 * (1 - k);   // #83: the heading it had on the canvas turns back to the animation's in the air
-        if (st.t >= 1) { F[S].copy(to); F[sK] = null; F[BK[i]] = null; }
+        if (st.t >= 1) {
+          if(!cel && G.state==='fight'){
+            const plant=clamp(st.arc/.055,0.4,1.2);
+            this.sp.land.v=clamp(this.sp.land.v-.28*plant,-.53,.2);
+            this.sp.counter.v=clamp(this.sp.counter.v+(i?1:-1)*.61*plant,-.95,.95);
+          }
+          F[S].copy(to); F[sK] = null; F[BK[i]] = null; }
       } else {   // #83 planted: the ball stays where it came down; the ankle hangs off it as animated, turned with the canvas
         const o = X.o.subVectors(Bw[i], W[i]);   // ankle → ball as the animation has it (world)
         if (!F[BK[i]]) { F[BK[i]] = ringPt(_pf3.copy(F[S]).applyMatrix4(ARENA.matrixWorld).add(o), new V3()); F[YK[i]] = ry; }
@@ -1043,7 +1071,7 @@ class Fighter {
     this.tick(dt);
     this.animate(dt); this.retarget(); this.cc.updateMatrixWorld(true);
     this.headNeutral.setFromMatrixPosition(_m1.multiplyMatrices(this.head.matrixWorld, HEAD.restInvT));
-    this.pose(dt);
+    if(fittingPlain(this))fittingPose(this);else this.pose(dt);
     // stare-down lean / heavy breathing / the winner's short gesture after a KO (09b_cine.js)
     if ((G.stare > 0.001 && G.state === 'intro') || (this.pant > 0.001 && G.state === 'rend')
       || ((G.state === 'ko' || G.state === 'result') && G.winner === this && !this.rag.on)) this.cineLayer();

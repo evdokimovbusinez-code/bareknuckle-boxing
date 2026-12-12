@@ -275,6 +275,7 @@ function topTex(v, geo) {
       g.fillStyle = '#b9bcc4'; g.beginPath(); g.arc(X(0.755), Y(0.9), 7, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(X(0.755), Y(0.9), 3, 0, 7); g.fill();   // its snap
       for (const o of [0, 7]) stitch([[X(0.816) + o, Y(0.66)], [X(0.816) + o, Y(0.955) + o], [X(0.964) - o, Y(0.955) + o], [X(0.964) - o, Y(0.66)]]); }
     if (C.deco || v.num) topDeco(g, v, C, D, { X, Y, TV, XS, W, H, line, stitch, ySl, ySh, yR, y6, ink, dark });   // 04l_wardrobe3.js: plackets, zips, stripes, numbers, quilting
+    if (v.mark) bellBadge(g,v,D,X,Z);
     if (v.decal && v.brand) { const cmx = W / D.circ; for (const [k, u0] of [['f', 0.25], ['b', 0.75]]) { const d = v.decal[k]; if (d) brandLogo(g, v.brand, X(u0) + d[0] * cmx, Y(TV(GEAR.neck - d[1])), d[2] * cmx, ink, d[2] < 12 ? 'mark' : 'stack'); } }
     if (C.fab === 'mesh') { g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; const y0 = yR + 5, y1 = Y(TV(C.hem + 2.4)); let o = 0; for (let y = y0; y < y1; y += 8.5, o ^= 1) for (let x = o * 5; x < W; x += 10) { g.beginPath(); g.arc(x, y, 3.1, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over'; }
   }));
