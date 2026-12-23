@@ -23,13 +23,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from shot import settle  # noqa: E402  (the CSS-transition wait of tools/shot.py)
 
-SCEN = ['menu', 'fight', 'modes', 'phone', 'result', 'resil', 'patrol', 'walk', 'bell']
+SCEN = ['menu', 'fight', 'modes', 'phone', 'result', 'resil', 'patrol', 'walk', 'bell', 'evade']
 VPS = {'desk': (1280, 720, False), 'phone': (740, 360, True)}
 # states each scenario must pass through (G.state); the union covers fight, kd, ko, replay, result, talk
 NEED = {'menu': [], 'fight': ['fight', 'kd', 'ko', 'replay', 'result'], 'modes': ['fight', 'talk', 'result'],
         'phone': ['fight', 'ko', 'result'], 'result': ['fight', 'ko', 'replay', 'result'], 'resil': ['fight'],
         'patrol': ['talk', 'fight', 'ko', 'replay', 'result'],
-        'bell': ['talk', 'fight', 'result'], 'walk': ['fight']}   # walk (#83): every direction held 3 s, slip of the support foot, film strips of the legs; R-18: story chapter 2 «Патруль»: dialog, baton fight, KO → result, 60 s on the feet → result
+        'bell': ['talk', 'fight', 'result'], 'evade': ['fight'], 'walk': ['fight']}   # walk (#83): every direction held 3 s, slip of the support foot, film strips of the legs; R-18: story chapter 2 «Патруль»: dialog, baton fight, KO → result, 60 s on the feet → result
 # R-26: resil.js throws on purpose inside frame() to see the error toast; that one error (and only it) is not a failure
 OWN_ERR = 'R-26 test'
 # console lines that are not errors of the game: Chrome/SwiftShader chatter (+ the browser's own /favicon.ico 404, by URL)

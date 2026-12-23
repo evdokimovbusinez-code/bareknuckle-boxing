@@ -154,6 +154,7 @@ async function netCreate() {
   if (NET.role) return;
   netSt('Загружаем PeerJS…');
   try { await netLoadPeer(); } catch (e) { NET.loading = null; return netSt('Не удалось загрузить PeerJS. Нужен интернет.', true); }
+  if (UI.scr !== 'net') return;   // he left the screen while PeerJS was loading
   NET.role = 'host'; NET.host = true; NET.guest = false;
   NET.code = netCode(); NET.saved = null;
   uiShow('net'); netRoomUI(NET.code); netSt('Создаём комнату…');
@@ -171,6 +172,7 @@ async function netJoin(code) {
   if (code.length !== 6) return netSt('Нужен код из 6 символов', true);
   netSt('Загружаем PeerJS…');
   try { await netLoadPeer(); } catch (e) { NET.loading = null; return netSt('Не удалось загрузить PeerJS. Нужен интернет.', true); }
+  if (UI.scr !== 'net') return;   // he left the screen while PeerJS was loading
   NET.role = 'guest'; NET.host = false; NET.guest = true; NET.code = code;
   netRoomUI(code); netSt('Подключаемся к комнате ' + code + '…');
   const peer = new Peer({ config: NET_ICE, debug: 0 });
@@ -657,7 +659,7 @@ function netWinByDrop() {
   msg(started ? 'Победа — соперник отключился' : 'Соперник отключился', 'tip');
 }
 function netClose() {
-  const had = !!NET.role;
+  const had = !!NET.role, bout = NET.started;
   clearTimeout(NET.retryT);
   NET.role = null; NET.host = false; NET.guest = false; NET.started = false; NET.oLook = null; NET.over = null;
   NET.conn = null; NET.dropT = 0; NET.closing = true; NET.roomShown = false;
@@ -671,7 +673,7 @@ function netClose() {
   NET.snaps.length = 0; NET.evs.length = 0; NET.pops.length = 0; NET.pop.length = 0; NET.q.length = 0; NET.iq.length = 0;
   NET.first = true; NET.evI = 0; NET.acc = 0; NET.pingAcc = 0;
   NET.seq = NET.ack = NET.hs = NET.bAck = 0; NET.lagQ.length = 0; if (P2) netPredReset();   // R-25
-  $('n1').textContent = myName(); $('st2').textContent = '';
+  $('n1').textContent = myName(); if (bout) $('st2').textContent = '';
   if (had) netHome();
   setTimeout(() => { NET.closing = false; }, 0);
 }

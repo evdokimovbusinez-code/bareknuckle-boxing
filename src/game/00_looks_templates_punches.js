@@ -151,5 +151,10 @@ const AI_SNAP = 0.85;    // the AI gets 85 % of that speed-up, so its punches st
 const FOLLOW_K = 1.3;    // the follow-through and the way back, a bit quicker than the clip
 // which defence beats which punch (body shots are only beaten by pulling back)
 const EV = { jab: ['slipL', 'slipR', 'duck', 'lean'], cross: ['slipL', 'slipR', 'duck'], hookL: ['duck', 'lean'], hookR: ['duck', 'lean'], upperL: ['slipL', 'slipR', 'lean'], upperR: ['slipL', 'slipR', 'lean'], over: ['lean'] };
+/* A dodge protects from `from` to `to` s. Each one right after another is shallower and shorter: `heat` counts the recent ones and
+   cools by `cool` a second, so a dodge on time (even two or three against a combo) is whole, a mashed button is not.
+   slip / slipBody: how close (m) the fist must come to where his head was / to his rib for a miss to count as his dodge.
+   graze / grazeUp: a fist this close to the skin at the end of the swing still lands (uppercuts: grazeUp). */
+const DODGE = { from: 0.05, to: 0.44, cool: 0.9, max: 2.5, fade: 0.3, min: 0.3, sta: 4, slip: 0.2, slipBody: 0.15, graze: 0.06, grazeUp: 0.1 };
 const RJ = ['L_Thigh', 'R_Thigh', 'L_Upperarm', 'R_Upperarm', 'NeckTwist01', 'L_Forearm', 'L_Hand', 'R_Forearm', 'R_Hand', 'L_Calf', 'L_Foot', 'L_ToeBase', 'R_Calf', 'R_Foot', 'R_ToeBase'];
 

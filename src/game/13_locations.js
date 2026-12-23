@@ -247,7 +247,7 @@ function locApply(L) {
     rim2.color.set('#ff9464');rim2.intensity*=1.15;fill.intensity*=.85;
     key.color.set('#ffecd7'); hemi.groundColor.set('#322435');
   }
-  gfxLights(GFX.level);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
+  gfxLights(GFX.rig);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
   if (was !== L) FX.clearFloor();   // floor stains belong to the floor they fell on
   sfx.place(L.id);   // its ambience and the echo of its walls (06_fx_sound.js)
   ARENA.updateMatrixWorld(true);

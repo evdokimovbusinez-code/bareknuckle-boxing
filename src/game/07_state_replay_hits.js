@@ -30,7 +30,7 @@ const KDR = { at: 1.4, k: 0.65, max: 0.5, up: 1 };
 /* issue 89 (R-02 bench, docs/balance/): toMe was 0.75 / 1 / 1.15 → 0.53 / 0.7 / 0.8 — on normal the AI landed 40–55 % and dropped
    the bot 7–10 times a fight, a mover lost every bout; hard read 0.86 → 0.8, dodge 0.6 → 0.5 (a mover won 0 % on hard) */
 // issue 90: normal.toMe 0.7 → 0.6 — upright punches (FORM.pitchMax) land more for both men; the mover, jabs only, gained nothing (50 → 12 % wins)
-const DIFFS = { easy: { label: 'Лёгкий', dodge: 0.18, read: 0.5, gap: 1.9, speed: 1.0, toAI: 1.25, toMe: 0.53 }, normal: { label: 'Норм', dodge: 0.4, read: 0.7, gap: 1.35, speed: 1.15, toAI: 1, toMe: 0.6 }, hard: { label: 'Жёсткий', dodge: 0.5, read: 0.8, gap: 0.95, speed: 1.3, toAI: 0.9, toMe: 0.8 } };
+const DIFFS = { easy: { label: 'Лёгкий', dodge: 0.18, read: 0.5, gap: 1.9, speed: 1.0, toAI: 1.45, toMe: 0.53 }, normal: { label: 'Норм', dodge: 0.33, read: 0.7, gap: 1.35, speed: 1.15, toAI: 1.2, toMe: 0.55 }, hard: { label: 'Жёсткий', dodge: 0.43, read: 0.8, gap: 0.95, speed: 1.3, toAI: 1, toMe: 0.8 } };
 const G = { state: 'load', t: 0, real: 0, hitstop: 0, slow: 1, slowT: 0, shake: 0, koT: 0, koCine: 0, koTitle: false, introT: 0, winner: null, loser: null, wins: 0, losses: 0, diff: 'normal', fallSnd: false };
 /* issue 46 — the knockout / knockdown cutscene, in seconds and fractions of speed.
    was: KO hitstop 0.09 / 0.3× for 0.75 s, the «Нокаут!» plate at the punch, the replay at koT + 2.3 s;
@@ -79,8 +79,8 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
   G.res = null;   // R-09: the big numbers of the result card (07c_result.js)
   if (NET.role) { NET.over = { win, draw, how }; return; }   // issue 49: a P2P bout pays nothing and does not touch the career
   fightTable();
-  const stage = Math.min(G.career, LADDER.length - 1), before = careerWins();
-  if (draw) { const p = payOut(false, true, how, stage, before); p.soc = socFight(false, true, how, stage); payShow(p); G.res = resOf(p, 0); save(); return; }
+  const stage = Math.min(G.career, LADDER.length - 1), before = careerWins(), held = G.career >= LADDER.length;   // held: a rematch with the belt already won
+  if (draw) { const p = payOut(false, true, how, stage, before, held); p.soc = socFight(false, true, how, stage); payShow(p); G.res = resOf(p, 0); save(); return; }
   if (win) G.wins++; else G.losses++;
   let t = '', pts = 0;
   if (G.mode === 'story') { const ch = storyCh();   // issue 51: a story chapter — clear it, the purse is in purse(), the outro comes after the replay
@@ -91,11 +91,12 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
       storyClear(); pts = first ? (ch.pts ?? 2) : 0; t = `глава «${ch.title}» пройдена`; }
     else t = `глава «${ch.title}» не пройдена — попробуй ещё`;
   } else if (G.mode === 'career') {
-    if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
+    if (held) { pts = win ? 1 : 0; t = win ? 'пояс защищён' : 'реванш проигран, пояс остаётся у тебя'; }
+    else if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
     else t = `карьера ${G.career}/${LADDER.length} · ${LADDER[G.career].nm} ещё стоит на пути — ${careerPlace()}`;
   } else if (win) pts = 1;
   if (pts) { PROF.pts += pts; t += (t ? ' · ' : '') + `+${pts} ${pts === 1 ? 'очко' : 'очка'} бойцу`; }
-  { const p = payOut(win, false, how, stage, before); p.soc = socFight(win, false, how, stage); payShow(p); G.res = resOf(p, pts); }   // the purse (07b_economy.js) and the followers (15_social.js) onto the result screen
+  { const p = payOut(win, false, how, stage, before, held); p.soc = socFight(win, false, how, stage); payShow(p); G.res = resOf(p, pts); }   // the purse (07b_economy.js) and the followers (15_social.js) onto the result screen
   save(); const c = $('r-car'); if (c) c.textContent = t;
   const a = $('r-again'); if (a) a.textContent = G.mode === 'story' ? (win ? 'Дальше' : 'Ещё раз') : G.mode === 'career' && win && G.career < LADDER.length ? 'Следующий бой' : G.mode === 'career' && !win ? 'Ещё раз' : 'Реванш';
 }
@@ -310,6 +311,8 @@ function hitStop(power, blocked, bonus) {
   hs = clamp(HITK.budget - used, 0, hs); if (hs > 0) HS_LOG.push([G.real, hs]);
   return hs;
 }
+const EV_AIM = new V3();
+const dodging = d => !!d && d.t > DODGE.from && d.t < d.end;
 const evades = (att, n, d) => !!d && (att.bodyShot ? d.type === 'lean' : EV[n].includes(d.type));
 /* R-18: with the baton (04k_baton.js) the knuckle() point is on the shaft, but the IK (Fighter.pose) moves the middle knuckle —
    so the hand's target is pulled back by the shaft's offset and the shaft, not the fist, arrives on the face */
@@ -318,7 +321,8 @@ function aimAt(att, def) {
   if (!att.cur) return null; const n = att.cur, d = def.dodge;
   if (BAG.on) return def === P2 ? bagAim(att) : null;   // the heavy bag: the leather, wherever it has swung to
   if (att.bodyShot) return att.aimV.copy(def.ribs[att.ribIdx].w);
-  const ev = d && d.t > 0.03 && evades(att, n, d), c = ev ? def.headNeutral : def.headNow, kn = att.knuckle(_v5);
+  // aimed at the spot he has left while the dodge holds, then the fist finds the head again
+  const ev = d && d.t > 0.03 && evades(att, n, d), c = ev ? EV_AIM.lerpVectors(def.headNeutral, def.headNow, sstep(d.end, d.end + 0.1, d.t)) : def.headNow, kn = att.knuckle(_v5);
   // a point 2 cm inside the face on the side the fist comes from (uppercut: under the chin)
   const dir = _v6.copy(kn).sub(c); dir.y *= 0.35; dir.normalize();
   const P = PUNCH[n], gp = att.gear.spar ? 0.06 : 0;   // boxing gloves: the padding is in front of the knuckles, so the hand stops that much earlier (bare fists: 0)
@@ -337,6 +341,24 @@ function nearMiss(att, def) {   // how far (m) the knuckles are from his skin (h
   if (att.bodyShot) return Math.max(0, kn.distanceTo(def.ribs[att.ribIdx].w) - 0.1);
   const l = _v6.copy(kn).applyMatrix4(def.headFrameInv), R = HEAD.R, q = Math.sqrt((l.x / R.x) ** 2 + (l.y / R.y) ** 2 + (l.z / R.z) ** 2);
   return Math.max(0, Math.min((q - 1) * R.z, l.distanceTo(JAW.c) - JAW.r - 0.03));
+}
+const grazes = (att, name) => nearMiss(att, att.other) < (PUNCH[name].type === 'upper' ? DODGE.grazeUp : DODGE.graze);
+/* he dodged this punch: it went through the place his head (or rib) has just left. Without touch there is nothing for resolveHit to see */
+function noteSlip(att, name) {
+  const def = att.other; if (att.slipped || BAG.on || !dodging(def.dodge) || !evades(att, name, def.dodge)) return;
+  att.slipped = att.bodyShot ? nearMiss(att, def) < DODGE.slipBody : att.knuckle(_v5).distanceTo(def.headNeutral) < DODGE.slip;
+}
+/* the end of a swing in either contact mode: a touch, a dodge, a graze or thin air */
+function landPunch(att, name, contact) {
+  if (contact || att.other.ko) resolveHit(att, name, contact);
+  else if (att.slipped) slipPunch(att, att.knuckle(new V3()));
+  else if (grazes(att, name)) resolveHit(att, name, null);
+  else whiffPunch(att);
+}
+function slipPunch(att, pos) {
+  const def = att.other, fresh = def.counterUntil <= G.t;
+  att.whiff = true; def.counterUntil = G.t + 1.0; popup(pos, 'уклон', 'dodge'); sfx.whoosh(); if (def.fs) def.fs.eva++;
+  if (def === P1 && fresh) { G.slow = 0.4; G.slowT = 0.3; }   // one slow beat per opening, not one per punch of his combo
 }
 function whiffPunch(att) {
   att.whiff = true; att.fs && 0; sfx.whoosh(); att.stamina = Math.max(0, att.stamina - 3);   // a missed punch costs more than a landed one
@@ -382,16 +404,12 @@ function resolveHit(att, name, contact) {
   if (window.__tutOn) return;   // (issue 45) the tutorial: nobody takes damage, no cuts / knockdown / KO
   const def = att.other; if (def.ko || G.state !== 'fight') { if (followOK(att)) followHit(att, name, contact); return; }
   if (BAG.on) { if (att === P1) bagHit(att, name, contact); return; }
-  const P = PUNCH[name], d = def.dodge, evading = !!d && d.t > 0.05 && d.t < 0.44, body = att.bodyShot, knux = !!att.gear.knux;
+  const P = PUNCH[name], d = def.dodge, evading = dodging(d), body = att.bodyShot, knux = !!att.gear.knux;
   const blind = injEye(def, att, name);   // issue 88: his eye on that side is closing (INJ, 03_flesh_face.js)
   const evaded = evading && evades(att, name, d) && !(blind > 0 && rr() < INJ.eyeEva * blind);
   // contactTest hands back the shared temp _v6 (overwritten in takeHit before a block's sweat / flash / replay event used it): copy it
   let pos = contact ? contact.clone() : (body ? def.ribs[att.ribIdx].w.clone() : def.headNow.clone().add(_v3.copy(att.knuckle(_v4)).sub(def.headNow).setLength(0.1)));
-  if (evaded) {
-    att.whiff = true; def.counterUntil = G.t + 1.0; popup(pos, 'уклон', 'dodge'); sfx.whoosh(); if (def.fs) def.fs.eva++;
-    if (def === P1) { G.slow = 0.4; G.slowT = 0.3; }
-    return;
-  }
+  if (evaded) { slipPunch(att, pos); return; }
   let dmg = P.dmg * (att.dmgMul || 1) * (1 + 0.06 * SK(att, 'pow')) * (att.sig && sigOf(name) === att.sig ? 1.12 : 1) * (1 - 0.05 * SK(def, 'chin')); const counter = att.counterUntil > G.t; if (counter) { dmg *= 1.5; att.counterUntil = 0; }
   // walking onto a punch: the target's own momentum adds to the impact (a man hit while throwing is hit hardest)
   const caught = def.cur && !def.resolved && !(def.blockW > 0.55); if (caught) dmg *= 1.25;
@@ -401,7 +419,7 @@ function resolveHit(att, name, contact) {
   if (batonArm(att, name)) dmg *= BATON.dmg;   // R-18: the patrolman's baton (04k_baton.js)
   const stamBefore = def.stamina;
   const guardBroken = (def.guardDown || 0) > G.t;   // the next punch after a break gets through clean (issue 41)
-  const blocked = !guardBroken && (contact?.guard || (!contact?.current && def.blockW > .55 && (!def.cur || def.dodge)));
+  const blocked = !guardBroken && (contact?.guard || (def.blockW > 0.55 && (!def.cur || def.dodge)));   // a raised guard covers him wherever the fist gets between the gloves: judged by the glove alone, half the punches went through it
   // The raw force of the shot before the guard eats it: it drives the recoil, the breath it costs, the nod and the break.
   // `power` below is computed from the reduced damage, so without this every block would read as the same light jab.
   const bforce = clamp(P.dmg / 18 * (att.punchK ?? 1) * (att.dmgMul || 1) * (counter ? 1.5 : 1), 0.25, 1.6);

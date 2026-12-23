@@ -31,6 +31,7 @@ function sampleLiveContact(f,o){
   const name=f.cur,P=PUNCH[name],time=f.act[name].time,s=LIVE_CT,R=HEAD.R,pad=f.gear.spar?.055:0;
   if(time<P.impact-.18)return null;
   if(!f.ctPrev)f.ctPrev=Object.create(null);
+  if(time>=P.impact-.125)noteSlip(f,name);
   f.knuckle(s.k);let c;
   if(f.bodyShot){
     const b=o.ribs[f.ribIdx];s.ctr.copy(b.local).applyMatrix4(b.b.matrixWorld);
@@ -57,6 +58,6 @@ function resolveFrameContacts(){
     const f=q.att;if(G.state!=='fight'||q.id!==f.punchId||q.name!==f.cur||f.resolved)continue;
     f.resolved=true;
     if(window.__manual){const log=window.__contactProof||(window.__contactProof=[]);log.push({frame:G.t,player:f===P1,hand:q.name,hit:!!q.c,guard:!!q.c?.pos.guard});if(log.length>120)log.shift();}
-    if(q.c){q.c.pos.current=true;resolveHit(f,q.name,q.c.pos);}else whiffPunch(f);
+    landPunch(f,q.name,q.c&&q.c.pos);
   }
 }

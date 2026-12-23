@@ -905,7 +905,7 @@ h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,6.5v
           <li><b>Нырок</b> уходит от прямых и хуков, апперкот его ловит.</li>
           <li><b>Отклон</b> уходит почти от всего, но кросс и оверхенд достают.</li>
           <li><b>Блок</b> держи: снимает большую часть урона, апперкот и корпус проходят. Держи блок и тяни в сторону, будет уклон туда.</li>
-          <li>Удары встают в очередь до трёх. После удачного уклона удар ×1.5.</li>
+          <li>Удары встают в очередь до трёх. После удачного уклона удар ×1.5. Уклоны подряд слабеют: жди удара.</li>
         </ul>
         <div class="keys">WASD / стрелки ходьба · ЛКМ или U джеб · ПКМ или I кросс · J K хуки (левый / правый) · N M апперкоты (левый / правый) · зажатая S/↓ + удар в корпус · зажатая W/↑ + удар силовой · Q E C уклоны · пробел блок · Esc пауза</div>
       </div>
@@ -1741,7 +1741,7 @@ class ShortsCloth {
         const a = tri[t + e], b = tri[t + (e + 1) % 3], c = tri[t + (e + 2) % 3], k = a < b ? a * n + b : b * n + a;
         const o = opp.get(k); if (o === undefined) opp.set(k, c); else if (o !== c) { ca.push(o); cb.push(c); cr.push(-rest[o].distanceTo(rest[c])); }
       } }
-    this.CA = Int32Array.from(ca); this.CB = Int32Array.from(cb); this.CR = Float32Array.from(cr.map(Math.abs)); this.CK = Float32Array.from(cr.map(x => x < 0 ? 0.12 : 1)); this.tri = Int32Array.from(tri);
+    { const L = ca.map((_, i) => i).filter(i => this.inv[ca[i]] + this.inv[cb[i]] > 0), w = i => 1 / (this.inv[ca[i]] + this.inv[cb[i]]); this.CA = Int32Array.from(L, i => ca[i]); this.CB = Int32Array.from(L, i => cb[i]); this.R2 = Float32Array.from(L, i => Math.max(cr[i] * cr[i], 1e-12)); this.CK = Float32Array.from(L, i => (cr[i] < 0 ? 0.4 : 1) * w(i)); this.ne = L.filter(i => cr[i] >= 0).length; this.tri = Int32Array.from(tri); }   // links between two pinned points move nothing: dropped; the bending ones (after the ne edges) are solved once a step at 0.4 = four sweeps at 0.12
     this.pn = new Float32Array(n * 3);
     // render mesh: same triangles/uv, positions written from particles
     const rg = new THREE.BufferGeometry();
@@ -1783,17 +1783,17 @@ class ShortsCloth {
       p[k] += vx; p[k + 1] += vy + g; p[k + 2] += vz;
       const s = this.pull[i]; p[k] += (t[k] - p[k]) * s; p[k + 1] += (t[k + 1] - p[k + 1]) * s; p[k + 2] += (t[k + 2] - p[k + 2]) * s;
     }
-    const CA = this.CA, CB = this.CB, CR = this.CR, CK = this.CK;
-    for (let it = 0, ni = GFX.simSkip > 1 ? 2 : 4, nl = ni === 4 ? CA.length : (this.ne ?? (this.ne = CK.findIndex(k => k < 1))); it < ni; it++) {   // R-23, low preset: 2 sweeps (was 4 everywhere) over the edge links only (the soft bending links, the second half of the list, are left out) — constrain() still holds every point within maxD of the skinned shape
-      for (let c = 0; c < nl; c++) {
-        const ia = CA[c], ib = CB[c], wa = inv[ia], wb = inv[ib], ws = wa + wb; if (ws === 0) continue;
-        const a = 3 * ia, b = 3 * ib, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], len = Math.sqrt(dx * dx + dy * dy + dz * dz); if (len < 1e-9) continue;
-        const f = (len - CR[c]) / (len * ws) * CK[c];
-        p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa; p[b] -= dx * f * wb; p[b + 1] -= dy * f * wb; p[b + 2] -= dz * f * wb;
+    const CA = this.CA, CB = this.CB, R2 = this.R2, CK = this.CK, low = GFX.simSkip > 1, ni = low ? 2 : 4;   // R-23, low preset: 2 sweeps over the edge links only
+    for (let it = 0; it < ni; it++) {
+      for (let c = 0, nl = it === 0 && !low ? CA.length : this.ne; c < nl; c++) {
+        const ia = CA[c], ib = CB[c], a = 3 * ia, b = 3 * ib, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], r2 = R2[c], d2 = dx * dx + dy * dy + dz * dz;
+        const f = (d2 - r2) / (d2 + r2) * CK[c], fa = f * inv[ia], fb = f * inv[ib];   // (d² − r²) / (d² + r²) ≈ 1 − r / d near the rest length, without the root
+        p[a] += dx * fa; p[a + 1] += dy * fa; p[a + 2] += dz * fa; p[b] -= dx * fb; p[b + 1] -= dy * fb; p[b + 2] -= dz * fb;
       }
-      if (ni === 4 || it === ni - 1) this.constrain();   // R-23: low preset — the reach / leg limits once, after the last sweep
+      if (it & 1) this.constrain();   // the reach / leg limits after every second sweep, the last one included
     }
   }
+
   constrain() {
     const n = this.n, p = this.p, t = this.t, inv = this.inv, md = this.maxD, A = this.segA, B = this.segB;
     for (let i = 0; i < n; i++) {
@@ -2103,7 +2103,7 @@ function makeShorts(body) {
 /* ───────── graphics presets (GFX), auto level, performance overlay (F3) ─────────
    applyGfx(level) switches on the fly: AO, shadows, MSAA / FXAA, bloom, render height and the budgets of the secondary simulations.
    Hooks for other systems (locations: crowd, fire, smoke): GFX.particles (0..1, multiply particle counts by it), GFX.crowd (0..1, crowd
-   density), GFX.simSkip (2 = secondary simulations may run every other frame); GFX.onChange.push(fn) is called after every level change. */
+   density), GFX.simSkip (2 = secondary simulations may run every other frame); GFX.onChange.push(fn) is called after every level change, GFX.onRig.push(low => …) switches the lamps a location drops on low. */
 const GFX_ORDER = ['low', 'medium', 'high', 'ultra'];
 const GFX_LABEL = { auto: 'авто', low: 'низкая', medium: 'средняя', high: 'высокая', ultra: 'ультра' };
 const GFX_PRESET = {
@@ -2117,7 +2117,7 @@ const GFX_PRESET = {
   high:   { h: 1080, ao: 12, aoScale: 1,   msaa: 4, bloom: true,  shadow: 2048, soft: true,  tpr: 1.75, simSkip: 1, particles: 1,   crowd: 1 },
   ultra:  { h: 1440, ao: 16, aoScale: 1,   msaa: 4, bloom: true,  shadow: 2048, soft: true,  tpr: 2,    simSkip: 1, particles: 1,   crowd: 1 },
 };
-const GFX = { level: 'high', set: 'auto', detect: 'high', gpu: '', h: 1080, tpr: 1.75, aoScale: 1, simSkip: 1, particles: 1, crowd: 1, onChange: [], ready: false };
+const GFX = { level: 'high', set: 'auto', detect: 'high', gpu: '', h: 1080, tpr: 1.75, aoScale: 1, simSkip: 1, particles: 1, crowd: 1, onChange: [], onRig: [], ready: false };
 
 /* the scene is drawn into its own multisampled target; the composer's ping-pong buffers are plain — before, every full-screen pass
    (NaN scrub, AO blend, bloom) was rasterised into a 4× MSAA half-float buffer and resolved again */
@@ -2154,50 +2154,49 @@ const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(
   RINGSET.traverse(o => { if (o !== RINGSET) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
 }
 
-function applyGfx(level) {
+/* the part of a preset that every material's program or GPU pipeline depends on: shadows on / off, their filter, the number of lights,
+   the samples of the scene target. Changing it costs one compile of the whole scene (seconds on a weak machine), so auto mode prepares
+   everything first: GW + gfxAuto (17a_gfx_warm.js) */
+const GW = { level: null, phase: '', loc: null, list: null, i: 0, progs: null, n: 0, t0: 0, now: false, rt: null, last: null };
+const gfxPhone = level => lowEnd && GFX.set === 'auto' && (level === 'medium' || level === 'low');
+function gfxRigOf(level) { const P = GFX_PRESET[level], ph = gfxPhone(level); return { shadow: P.shadow > 0 && !ph, type: P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, low: level === 'low', msaa: ph ? 0 : lowEnd ? Math.min(P.msaa, 2) : P.msaa }; }
+function gfxSetRig(R) { renderer.shadowMap.enabled = key.castShadow = R.shadow; if (R.shadow) renderer.shadowMap.type = R.type; rim2.visible = fill.visible = !R.low; for (const f of GFX.onRig) f(R.low); }
+const gfxGetRig = () => ({ shadow: renderer.shadowMap.enabled, type: renderer.shadowMap.type, low: !rim2.visible, msaa: sceneRT.samples });
+const gfxSameRig = (a, b) => a.shadow === b.shadow && a.low === b.low && (a.type === b.type || !a.shadow);
+function gfxDirty() { scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+function applyGfx(level, keepRig) {   // keepRig: everything but the rig (it follows when its programs are ready)
   if (!GFX_PRESET[level]) level = 'high';
   // Mobile auto: spend the saved second scene draw and the five-level
   // bloom on the fighters, the front row and a clean silhouette. Explicit
   // presets are left intact so a player can compare on the same hardware.
-  const phone=lowEnd && GFX.set==='auto' && (level==='medium'||level==='low');
+  const phone=gfxPhone(level);
   const P = phone ? {...GFX_PRESET[level], msaa:0, bloom:false, shadow:0, tpr:2, crowd:level==='low'?.28:.46} : GFX_PRESET[level];
   GFX.mobileFilm=phone; GFX.level = level;
   GFX.h = P.h; GFX.tpr = P.tpr; GFX.simSkip = P.simSkip; GFX.particles = P.particles; GFX.crowd = P.crowd; GFX.aoScale = P.aoScale;
   if (gtao) { gtao.enabled = P.ao > 0; if (P.ao > 0) { gtao.updateGtaoMaterial({ samples: P.ao }); gtao.updatePdMaterial({ samples: P.ao }); } }
   bloom.enabled = P.bloom;
-  const msaa = lowEnd ? Math.min(P.msaa, 2) : P.msaa;
-  if (sceneRT.samples !== msaa) { sceneRT.samples = msaa; sceneRT.dispose(); }
-  fxaa.enabled = msaa === 0 && !phone;
   // shadows: off entirely on the cheapest preset (the shadow pass is a second render of every fighter — ~40–60k tris and a
   // dozen draw calls). Toggling shadowMap.enabled changes the shader defines of every lit material, so recompile them once.
   const shadowOn = P.shadow > 0;
-  if (renderer.shadowMap.enabled !== shadowOn || key.castShadow !== shadowOn) {
-    renderer.shadowMap.enabled = shadowOn; key.castShadow = shadowOn;
-    scene.traverse(o => { const m = o.material; if (!m) return; if (Array.isArray(m)) for (const x of m) x.needsUpdate = true; else m.needsUpdate = true; });
-  }
-  const type = P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  if (renderer.shadowMap.type !== type) {   // the filter is compiled into every lit material
-    renderer.shadowMap.type = type;
-    scene.traverse(o => { const m = o.material; if (!m) return; if (Array.isArray(m)) for (const x of m) x.needsUpdate = true; else m.needsUpdate = true; });
+  if (!keepRig) {
+    const R = gfxRigOf(level), same = gfxSameRig(gfxGetRig(), R); GW.phase = ''; gfxSetRig(R); GFX.rig = level; if (!same) gfxDirty();
+    if (sceneRT.samples !== R.msaa) { sceneRT.samples = R.msaa; sceneRT.dispose(); }
+    fxaa.enabled = R.msaa === 0 && !phone;
   }
   if (shadowOn && key.shadow.mapSize.x !== P.shadow) { key.shadow.mapSize.set(P.shadow, P.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
-  gfxLights(level);
   if (GFX.ready) { qH = GFX.h; applyRes(); }
   for (const f of GFX.onChange) f(GFX);
 }
 /* dynamic lights on low: keep the hemisphere, the key spot and one rim (3 shared lights); drop the two extra directional fills.
    The per-location accent spots/points stay — each location already trims them on low (tires / yard / metro use `lite`) and their
-   glow is baked into emissive cards, so hiding them here would leave those scenes unlit. Called on preset change and after
-   setLocation retunes the lights. */
-function gfxLights(level) {
-  const low = level === 'low';
-  rim2.visible = !low; fill.visible = !low;
-}
+   glow is baked into emissive cards, so hiding them here would leave those scenes unlit. Called after setLocation retunes the lights
+   (with GFX.rig: the level whose programs are in use, it may lag behind GFX.level while the next ones are being prepared). */
+function gfxLights(level) { rim2.visible = fill.visible = level !== 'low'; }
 /* menu choice: 'auto' or a fixed level (saved) */
 function setGfx(v) {
   if (v !== 'auto' && !GFX_PRESET[v]) v = 'auto';
   GFX.set = v; try { localStorage.setItem('bx_gfx', v); if (v === 'auto') localStorage.removeItem('bx_gfx_auto'); } catch (_) {}
-  DR.acc = DR.n = DR.good = DR.bad = DR.slow = 0; DR.wait = 1; DR.upNeed = 6;
+  Object.assign(DR, { acc: 0, n: 0, good: 0, bad: 0, slow: 0, fine: 0, wait: 1, upNeed: 6, lvStop: false, cap30: false, probe: null });
   applyGfx(v === 'auto' ? GFX.detect : v);
 }
 {
@@ -2485,6 +2484,11 @@ const AI_SNAP = 0.85;    // the AI gets 85 % of that speed-up, so its punches st
 const FOLLOW_K = 1.3;    // the follow-through and the way back, a bit quicker than the clip
 // which defence beats which punch (body shots are only beaten by pulling back)
 const EV = { jab: ['slipL', 'slipR', 'duck', 'lean'], cross: ['slipL', 'slipR', 'duck'], hookL: ['duck', 'lean'], hookR: ['duck', 'lean'], upperL: ['slipL', 'slipR', 'lean'], upperR: ['slipL', 'slipR', 'lean'], over: ['lean'] };
+/* A dodge protects from `from` to `to` s. Each one right after another is shallower and shorter: `heat` counts the recent ones and
+   cools by `cool` a second, so a dodge on time (even two or three against a combo) is whole, a mashed button is not.
+   slip / slipBody: how close (m) the fist must come to where his head was / to his rib for a miss to count as his dodge.
+   graze / grazeUp: a fist this close to the skin at the end of the swing still lands (uppercuts: grazeUp). */
+const DODGE = { from: 0.05, to: 0.44, cool: 0.9, max: 2.5, fade: 0.3, min: 0.3, sta: 4, slip: 0.2, slipBody: 0.15, graze: 0.06, grazeUp: 0.1 };
 const RJ = ['L_Thigh', 'R_Thigh', 'L_Upperarm', 'R_Upperarm', 'NeckTwist01', 'L_Forearm', 'L_Hand', 'R_Forearm', 'R_Hand', 'L_Calf', 'L_Foot', 'L_ToeBase', 'R_Calf', 'R_Foot', 'R_ToeBase'];
 
 // Soft contact, independent of the direction of the key light. One batch for
@@ -7066,7 +7070,7 @@ class Fighter {
     this.hp = 100; this.hpCap = 100; this.hitT = -9; this.stamina = 100; this.staT = 0; this.cur = null; this.release = false; this.resolved = false; this.whiff = false; this.punchId = 0;
     if (this.wrapU) this.wrapU.uWB.value.set(0, 0);
     this.gu = null; this.wobble = 0; this.kdCount = 0; this.cutLook = false; this.doomed = null; this.liver = null; this.wind = 0; this.adv = 0; this.advV = 0; this.knock = 0; this.dmgMul = 1; if (this.mark) { this.group.position.copy(this.mark); this.slide = null; }
-    this.dodge = null; this.stunUntil = 0; this.counterUntil = 0; this.ko = false; this.frozen = false; this.rag.stop(); this.aimW = 0; this.bodyShot = false; this.blocking = false; this.blockW = 0; this.daze = 0; this.wantBody = false;
+    this.dodge = null; this.dgHeat = this.dgT = 0; this.stunUntil = 0; this.counterUntil = 0; this.ko = false; this.frozen = false; this.rag.stop(); this.aimW = 0; this.bodyShot = false; this.blocking = false; this.blockW = 0; this.daze = 0; this.wantBody = false;
     this.guardDown = 0; this.brkT0 = -9;   // a broken guard: down until guardDown, hands flung apart from brkT0 (issue 41)
     // issue 44 — reaction state: the series counter, the deferred trunk impulse, the body-shot fold / deflate
     this.rxN = 0; this.rxLast = -9; this.rxFollow = null; this.deflateT = -9; this.foldPt = null; this.foldSide = 0; this.rxLog = null;
@@ -7366,12 +7370,17 @@ class Fighter {
     // out of gas: the fist travels wide and lands roughly where it was meant to
     const ex = this.tired ? 1 : clamp((25 - this.stamina) / 25, 0, 1) * 0.5;
     this.aimJit = (this.aimJit || new V3()).set((rr() - 0.5) * 0.14, (rr() - 0.5) * 0.12, (rr() - 0.5) * 0.1).multiplyScalar(ex); this.wide = ex;
-    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.punchId++; this.ctPrev=null; this.dodge = null; this.aimArm = P.arm;
+    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.slipped = false; this.punchId++; this.ctPrev=null; this.dodge = null; this.aimArm = P.arm;
     this.bodyShot = (P.type === 'straight' || P.type === 'hook') && this.wantBody; this.wantBody = false;
     if (this.bodyShot) { const kn = this.knuckle(_v1), o = this.other.ribs; this.ribIdx = o[0].w.distanceTo(kn) < o[1].w.distanceTo(kn) ? 0 : 1; }
     this.stamina = Math.max(0, this.stamina - P.sta * (1 - 0.05 * SK(this, 'sta')) * (this.heavy ? 1.7 : 1)); this.staT = G.t + 0.55 + (this.stamina < 10 ? 0.35 : 0);
   }
-  startDodge(type) { this.dodge = { type, t: 0 }; this.stamina = Math.max(0, this.stamina - 4); this.staT = G.t + 0.3; }
+  startDodge(type) {
+    // people only: the AI rolls dice for every punch it sees (DIFFS.dodge), it has no button to mash
+    const heat = this === P2 && !NET.role ? 0 : clamp(this.dgHeat - Math.max(0, G.t - this.dgT) * DODGE.cool, 0, DODGE.max), k = Math.max(DODGE.min, 1 - DODGE.fade * heat);
+    this.dodge = { type, t: 0, k, end: DODGE.from + (DODGE.to - DODGE.from) * k }; this.dgHeat = heat + 1; this.dgT = G.t;
+    this.stamina = Math.max(0, this.stamina - DODGE.sta * (1 + heat)); this.staT = G.t + 0.3;
+  }
   knuckle(v) {
     if (this.gear.baton && this.aimArm === BATON.arm) return v.copy(GEAR.batonHit).applyMatrix4(this.bones[`CC_Base_${BATON.arm}_Hand`].matrixWorld);   // R-18: the striking point on the shaft
     return v.setFromMatrixPosition(this.bones[`CC_Base_${this.aimArm}_Mid1`].matrixWorld);
@@ -7576,11 +7585,12 @@ class Fighter {
     if (this.cur) {
       const P = PUNCH[this.cur], t = this.act[this.cur].time, sc = (this.tsBase || 1) * (t < P.impact ? (this.tsWind || 1) : FOLLOW_K); this.act[this.cur].setEffectiveTimeScale(sc); this.aImpactIn = (P.impact - t) / Math.max(0.3, sc);
       // the punch lands when the knuckles actually touch the face (or ribs); if they never do, it is decided at the end of the window
-      if (!synchronousContact(this) && !this.resolved && t >= P.impact - 0.14) { const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
+      if (!synchronousContact(this) && !this.resolved && t >= P.impact - 0.14) { noteSlip(this, this.cur); const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
         // no touch by the end of the swing: a graze if the knuckles were within a few cm, otherwise it is thin air
         // (R-25: a P2P guest only predicts the swing of his own man — whether it landed is the host's call, here it just times the recovery)
-        const hit = c || (BAG.on ? bagMiss(this) < 0.14 : this.other.ko || nearMiss(this, this.other) < (PUNCH[this.cur].type === 'upper' ? 0.1 : 0.06));
-        if (NET.guest) this.whiff = !hit; else if (hit) resolveHit(this, this.cur, c); else whiffPunch(this); } }
+        if (NET.guest) this.whiff = !(c || (this.other.ko || grazes(this, this.cur)) && !this.slipped);
+        else if (BAG.on) { if (c || bagMiss(this) < 0.14) resolveHit(this, this.cur, c); else whiffPunch(this); }
+        else landPunch(this, this.cur, c); } }
       if (this.cur && this.resolved) { if (!this.release && t >= P.impact + (this.whiff ? (synchronousContact(this)?.20:.30) : .13)) { this.release = true; this.relN = this.cur; } if (this.release && this.relN === this.cur && t >= P.impact + (this.whiff ? (synchronousContact(this)?.37:.52) : .24)) this.cur = null; }
     }
     if (this.daze > 0) { this.daze = Math.max(this.hp < 25 ? 0.5 : 0, this.daze - dt * 0.1);
@@ -7590,7 +7600,7 @@ class Fighter {
   }
   pose(dt) {
     let duck = 0, lean = 0, slip = 0;
-    if (this.dodge) { const d = this.dodge; d.t += dt; const a = sstep(0, 0.09, d.t) * (1 - sstep(0.36, 0.6, d.t)); if (d.type === 'duck') duck = a; else if (d.type === 'lean') lean = a; else slip = a * (d.type === 'slipL' ? 1 : -1); if (d.t > 0.6) this.dodge = null; }
+    if (this.dodge) { const d = this.dodge; d.t += dt; const a = d.k * sstep(0, 0.09, d.t) * (1 - sstep(0.36, 0.6, d.t)); if (d.type === 'duck') duck = a; else if (d.type === 'lean') lean = a; else slip = a * (d.type === 'slipL' ? 1 : -1); if (d.t > 0.6) this.dodge = null; }
     // guard state (issue 41): a break locks it out for BLK.downT; the hands are flung apart for the first BLK.flyT of that.
     // The button may still be held — the target is 0 until the lockout ends, then the guard rises again on its own.
     const broken = (this.guardDown || 0) > G.t, bt = G.t - (this.brkT0 ?? -9);
@@ -7952,7 +7962,8 @@ class Fighter {
       this.simAcc = (this.simAcc || 0) + dt; this.simN = (this.simN || 0) + 1;
       if (GFX.simSkip < 2 || ((this.simN + (this.isPlayer ? 0 : 1)) & 1) === 0) {
         const sd = Math.min(this.simAcc, 0.05), steps = sd > (GFX.simSkip < 2 ? 0.02 : 0.04) ? 2 : 1, h = sd / steps; this.simAcc = 0;
-        for (let s = 0; s < steps; s++) { if (SV) this.shorts.step(h); if (!still) { if (HS) HS.ps.step(h); for (const t of this.tails) t.ps.step(h); } }
+        if (SV) { const n = sd > 0.04 ? 2 : 1; for (let s = 0; s < n; s++) this.shorts.step(sd / n); }   // one step down to 25 FPS: a second one on a slow frame made it slower still
+        for (let s = 0; s < steps; s++) { if (!still) { if (HS) HS.ps.step(h); for (const t of this.tails) t.ps.step(h); } }
       } else { if (SV) { simPin(this.shorts); this.shorts.constrain(); } keepN = true;
         if (!still && this._hfP && (HS || this.tails.length)) { _hcM.multiplyMatrices(this.headFrame, _hcI.copy(this._hfP).invert()); if (HS) simCarry(HS.ps, _hcM); for (const t of this.tails) simCarry(t.ps, _hcM); }
         if (HS) simPin(HS.ps); for (const t of this.tails) simPin(t.ps); }
@@ -8825,7 +8836,7 @@ const KDR = { at: 1.4, k: 0.65, max: 0.5, up: 1 };
 /* issue 89 (R-02 bench, docs/balance/): toMe was 0.75 / 1 / 1.15 → 0.53 / 0.7 / 0.8 — on normal the AI landed 40–55 % and dropped
    the bot 7–10 times a fight, a mover lost every bout; hard read 0.86 → 0.8, dodge 0.6 → 0.5 (a mover won 0 % on hard) */
 // issue 90: normal.toMe 0.7 → 0.6 — upright punches (FORM.pitchMax) land more for both men; the mover, jabs only, gained nothing (50 → 12 % wins)
-const DIFFS = { easy: { label: 'Лёгкий', dodge: 0.18, read: 0.5, gap: 1.9, speed: 1.0, toAI: 1.25, toMe: 0.53 }, normal: { label: 'Норм', dodge: 0.4, read: 0.7, gap: 1.35, speed: 1.15, toAI: 1, toMe: 0.6 }, hard: { label: 'Жёсткий', dodge: 0.5, read: 0.8, gap: 0.95, speed: 1.3, toAI: 0.9, toMe: 0.8 } };
+const DIFFS = { easy: { label: 'Лёгкий', dodge: 0.18, read: 0.5, gap: 1.9, speed: 1.0, toAI: 1.45, toMe: 0.53 }, normal: { label: 'Норм', dodge: 0.33, read: 0.7, gap: 1.35, speed: 1.15, toAI: 1.2, toMe: 0.55 }, hard: { label: 'Жёсткий', dodge: 0.43, read: 0.8, gap: 0.95, speed: 1.3, toAI: 1, toMe: 0.8 } };
 const G = { state: 'load', t: 0, real: 0, hitstop: 0, slow: 1, slowT: 0, shake: 0, koT: 0, koCine: 0, koTitle: false, introT: 0, winner: null, loser: null, wins: 0, losses: 0, diff: 'normal', fallSnd: false };
 /* issue 46 — the knockout / knockdown cutscene, in seconds and fractions of speed.
    was: KO hitstop 0.09 / 0.3× for 0.75 s, the «Нокаут!» plate at the punch, the replay at koT + 2.3 s;
@@ -8874,8 +8885,8 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
   G.res = null;   // R-09: the big numbers of the result card (07c_result.js)
   if (NET.role) { NET.over = { win, draw, how }; return; }   // issue 49: a P2P bout pays nothing and does not touch the career
   fightTable();
-  const stage = Math.min(G.career, LADDER.length - 1), before = careerWins();
-  if (draw) { const p = payOut(false, true, how, stage, before); p.soc = socFight(false, true, how, stage); payShow(p); G.res = resOf(p, 0); save(); return; }
+  const stage = Math.min(G.career, LADDER.length - 1), before = careerWins(), held = G.career >= LADDER.length;   // held: a rematch with the belt already won
+  if (draw) { const p = payOut(false, true, how, stage, before, held); p.soc = socFight(false, true, how, stage); payShow(p); G.res = resOf(p, 0); save(); return; }
   if (win) G.wins++; else G.losses++;
   let t = '', pts = 0;
   if (G.mode === 'story') { const ch = storyCh();   // issue 51: a story chapter — clear it, the purse is in purse(), the outro comes after the replay
@@ -8886,11 +8897,12 @@ function fightOver(win, draw, how = 'dec') {   // how: 'dec' (judges) | 'ko' | '
       storyClear(); pts = first ? (ch.pts ?? 2) : 0; t = `глава «${ch.title}» пройдена`; }
     else t = `глава «${ch.title}» не пройдена — попробуй ещё`;
   } else if (G.mode === 'career') {
-    if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
+    if (held) { pts = win ? 1 : 0; t = win ? 'пояс защищён' : 'реванш проигран, пояс остаётся у тебя'; }
+    else if (win) { G.career = Math.min(LADDER.length, G.career + 1); pts = 2; if (G.career >= LADDER.length) { PROF.champ++; pts += 3; t = 'ЧЕМПИОН! Пояс твой'; } else t = `карьера ${G.career}/${LADDER.length} · следующий: ${LADDER[G.career].nm} — ${careerPlace()}`; }
     else t = `карьера ${G.career}/${LADDER.length} · ${LADDER[G.career].nm} ещё стоит на пути — ${careerPlace()}`;
   } else if (win) pts = 1;
   if (pts) { PROF.pts += pts; t += (t ? ' · ' : '') + `+${pts} ${pts === 1 ? 'очко' : 'очка'} бойцу`; }
-  { const p = payOut(win, false, how, stage, before); p.soc = socFight(win, false, how, stage); payShow(p); G.res = resOf(p, pts); }   // the purse (07b_economy.js) and the followers (15_social.js) onto the result screen
+  { const p = payOut(win, false, how, stage, before, held); p.soc = socFight(win, false, how, stage); payShow(p); G.res = resOf(p, pts); }   // the purse (07b_economy.js) and the followers (15_social.js) onto the result screen
   save(); const c = $('r-car'); if (c) c.textContent = t;
   const a = $('r-again'); if (a) a.textContent = G.mode === 'story' ? (win ? 'Дальше' : 'Ещё раз') : G.mode === 'career' && win && G.career < LADDER.length ? 'Следующий бой' : G.mode === 'career' && !win ? 'Ещё раз' : 'Реванш';
 }
@@ -9105,6 +9117,8 @@ function hitStop(power, blocked, bonus) {
   hs = clamp(HITK.budget - used, 0, hs); if (hs > 0) HS_LOG.push([G.real, hs]);
   return hs;
 }
+const EV_AIM = new V3();
+const dodging = d => !!d && d.t > DODGE.from && d.t < d.end;
 const evades = (att, n, d) => !!d && (att.bodyShot ? d.type === 'lean' : EV[n].includes(d.type));
 /* R-18: with the baton (04k_baton.js) the knuckle() point is on the shaft, but the IK (Fighter.pose) moves the middle knuckle —
    so the hand's target is pulled back by the shaft's offset and the shaft, not the fist, arrives on the face */
@@ -9113,7 +9127,8 @@ function aimAt(att, def) {
   if (!att.cur) return null; const n = att.cur, d = def.dodge;
   if (BAG.on) return def === P2 ? bagAim(att) : null;   // the heavy bag: the leather, wherever it has swung to
   if (att.bodyShot) return att.aimV.copy(def.ribs[att.ribIdx].w);
-  const ev = d && d.t > 0.03 && evades(att, n, d), c = ev ? def.headNeutral : def.headNow, kn = att.knuckle(_v5);
+  // aimed at the spot he has left while the dodge holds, then the fist finds the head again
+  const ev = d && d.t > 0.03 && evades(att, n, d), c = ev ? EV_AIM.lerpVectors(def.headNeutral, def.headNow, sstep(d.end, d.end + 0.1, d.t)) : def.headNow, kn = att.knuckle(_v5);
   // a point 2 cm inside the face on the side the fist comes from (uppercut: under the chin)
   const dir = _v6.copy(kn).sub(c); dir.y *= 0.35; dir.normalize();
   const P = PUNCH[n], gp = att.gear.spar ? 0.06 : 0;   // boxing gloves: the padding is in front of the knuckles, so the hand stops that much earlier (bare fists: 0)
@@ -9132,6 +9147,24 @@ function nearMiss(att, def) {   // how far (m) the knuckles are from his skin (h
   if (att.bodyShot) return Math.max(0, kn.distanceTo(def.ribs[att.ribIdx].w) - 0.1);
   const l = _v6.copy(kn).applyMatrix4(def.headFrameInv), R = HEAD.R, q = Math.sqrt((l.x / R.x) ** 2 + (l.y / R.y) ** 2 + (l.z / R.z) ** 2);
   return Math.max(0, Math.min((q - 1) * R.z, l.distanceTo(JAW.c) - JAW.r - 0.03));
+}
+const grazes = (att, name) => nearMiss(att, att.other) < (PUNCH[name].type === 'upper' ? DODGE.grazeUp : DODGE.graze);
+/* he dodged this punch: it went through the place his head (or rib) has just left. Without touch there is nothing for resolveHit to see */
+function noteSlip(att, name) {
+  const def = att.other; if (att.slipped || BAG.on || !dodging(def.dodge) || !evades(att, name, def.dodge)) return;
+  att.slipped = att.bodyShot ? nearMiss(att, def) < DODGE.slipBody : att.knuckle(_v5).distanceTo(def.headNeutral) < DODGE.slip;
+}
+/* the end of a swing in either contact mode: a touch, a dodge, a graze or thin air */
+function landPunch(att, name, contact) {
+  if (contact || att.other.ko) resolveHit(att, name, contact);
+  else if (att.slipped) slipPunch(att, att.knuckle(new V3()));
+  else if (grazes(att, name)) resolveHit(att, name, null);
+  else whiffPunch(att);
+}
+function slipPunch(att, pos) {
+  const def = att.other, fresh = def.counterUntil <= G.t;
+  att.whiff = true; def.counterUntil = G.t + 1.0; popup(pos, 'уклон', 'dodge'); sfx.whoosh(); if (def.fs) def.fs.eva++;
+  if (def === P1 && fresh) { G.slow = 0.4; G.slowT = 0.3; }   // one slow beat per opening, not one per punch of his combo
 }
 function whiffPunch(att) {
   att.whiff = true; att.fs && 0; sfx.whoosh(); att.stamina = Math.max(0, att.stamina - 3);   // a missed punch costs more than a landed one
@@ -9177,16 +9210,12 @@ function resolveHit(att, name, contact) {
   if (window.__tutOn) return;   // (issue 45) the tutorial: nobody takes damage, no cuts / knockdown / KO
   const def = att.other; if (def.ko || G.state !== 'fight') { if (followOK(att)) followHit(att, name, contact); return; }
   if (BAG.on) { if (att === P1) bagHit(att, name, contact); return; }
-  const P = PUNCH[name], d = def.dodge, evading = !!d && d.t > 0.05 && d.t < 0.44, body = att.bodyShot, knux = !!att.gear.knux;
+  const P = PUNCH[name], d = def.dodge, evading = dodging(d), body = att.bodyShot, knux = !!att.gear.knux;
   const blind = injEye(def, att, name);   // issue 88: his eye on that side is closing (INJ, 03_flesh_face.js)
   const evaded = evading && evades(att, name, d) && !(blind > 0 && rr() < INJ.eyeEva * blind);
   // contactTest hands back the shared temp _v6 (overwritten in takeHit before a block's sweat / flash / replay event used it): copy it
   let pos = contact ? contact.clone() : (body ? def.ribs[att.ribIdx].w.clone() : def.headNow.clone().add(_v3.copy(att.knuckle(_v4)).sub(def.headNow).setLength(0.1)));
-  if (evaded) {
-    att.whiff = true; def.counterUntil = G.t + 1.0; popup(pos, 'уклон', 'dodge'); sfx.whoosh(); if (def.fs) def.fs.eva++;
-    if (def === P1) { G.slow = 0.4; G.slowT = 0.3; }
-    return;
-  }
+  if (evaded) { slipPunch(att, pos); return; }
   let dmg = P.dmg * (att.dmgMul || 1) * (1 + 0.06 * SK(att, 'pow')) * (att.sig && sigOf(name) === att.sig ? 1.12 : 1) * (1 - 0.05 * SK(def, 'chin')); const counter = att.counterUntil > G.t; if (counter) { dmg *= 1.5; att.counterUntil = 0; }
   // walking onto a punch: the target's own momentum adds to the impact (a man hit while throwing is hit hardest)
   const caught = def.cur && !def.resolved && !(def.blockW > 0.55); if (caught) dmg *= 1.25;
@@ -9196,7 +9225,7 @@ function resolveHit(att, name, contact) {
   if (batonArm(att, name)) dmg *= BATON.dmg;   // R-18: the patrolman's baton (04k_baton.js)
   const stamBefore = def.stamina;
   const guardBroken = (def.guardDown || 0) > G.t;   // the next punch after a break gets through clean (issue 41)
-  const blocked = !guardBroken && (contact?.guard || (!contact?.current && def.blockW > .55 && (!def.cur || def.dodge)));
+  const blocked = !guardBroken && (contact?.guard || (def.blockW > 0.55 && (!def.cur || def.dodge)));   // a raised guard covers him wherever the fist gets between the gloves: judged by the glove alone, half the punches went through it
   // The raw force of the shot before the guard eats it: it drives the recoil, the breath it costs, the nod and the break.
   // `power` below is computed from the reduced damage, so without this every block would read as the same light jab.
   const bforce = clamp(P.dmg / 18 * (att.punchK ?? 1) * (att.dmgMul || 1) * (counter ? 1.5 : 1), 0.25, 1.6);
@@ -9639,6 +9668,7 @@ function sampleLiveContact(f,o){
   const name=f.cur,P=PUNCH[name],time=f.act[name].time,s=LIVE_CT,R=HEAD.R,pad=f.gear.spar?.055:0;
   if(time<P.impact-.18)return null;
   if(!f.ctPrev)f.ctPrev=Object.create(null);
+  if(time>=P.impact-.125)noteSlip(f,name);
   f.knuckle(s.k);let c;
   if(f.bodyShot){
     const b=o.ribs[f.ribIdx];s.ctr.copy(b.local).applyMatrix4(b.b.matrixWorld);
@@ -9665,7 +9695,7 @@ function resolveFrameContacts(){
     const f=q.att;if(G.state!=='fight'||q.id!==f.punchId||q.name!==f.cur||f.resolved)continue;
     f.resolved=true;
     if(window.__manual){const log=window.__contactProof||(window.__contactProof=[]);log.push({frame:G.t,player:f===P1,hand:q.name,hit:!!q.c,guard:!!q.c?.pos.guard});if(log.length>120)log.shift();}
-    if(q.c){q.c.pos.current=true;resolveHit(f,q.name,q.c.pos);}else whiffPunch(f);
+    landPunch(f,q.name,q.c&&q.c.pos);
   }
 }
 /* ───────── money: purses for fights, what is owned, career rewards ─────────
@@ -9695,7 +9725,7 @@ if (!PROF.eco) {
 }
 wearSanitize();
 /* the purse: lines [label, roubles]; `how` = 'dec' | 'ko' | 'tko'; stage = the career step of this fight (before the win is counted) */
-function purse(win, draw, how, stage) {
+function purse(win, draw, how, stage, held) {   // held: a rematch for a belt he already has — pays like a quick fight, no second title
   if (G.mode === 'spar') return { lines: [], total: 0, note: 'Спарринг — без оплаты' };
   if (G.mode === 'story') { const R = (storyCh() || {}).reward || {}, lines = [];   // issue 51: the chapter's own purse (money under the bar counter)
     if (win) { lines.push(['Победа', R.win || 500]); if ((how === 'ko' || how === 'tko') && R.ko) lines.push(['Нокаут', R.ko]); }
@@ -9703,7 +9733,7 @@ function purse(win, draw, how, stage) {
     return { lines, total: lines.reduce((s, l) => s + l[1], 0), note: win ? '' : 'Никаких денег — ты проиграл' };
   }
   if (G.mode !== 'career' && G.mode !== 'quick') return { lines: [], total: 0 };
-  const car = G.mode === 'career', T = car ? PAY.career : PAY.quick, k = car ? 1 + T.step * stage : PAY_DIFF[G.diff] || 1, r10 = v => Math.round(v * k / 10) * 10, lines = [];
+  const car = G.mode === 'career' && !held, T = car ? PAY.career : PAY.quick, k = car ? 1 + T.step * stage : PAY_DIFF[G.diff] || 1, r10 = v => Math.round(v * k / 10) * 10, lines = [];
   lines.push(['Участие', r10(T.part)]);
   if (win) lines.push(['Победа', r10(T.win)]);
   if (win && how === 'ko') lines.push(['Нокаут', r10(T.ko)]); else if (win && how === 'tko') lines.push(['Остановка боя', r10(T.tko)]);
@@ -9714,8 +9744,8 @@ function purse(win, draw, how, stage) {
   return { lines, total: lines.reduce((s, l) => s + l[1], 0) };
 }
 // pays it out and returns what to draw: the purse + the items that a career step has just opened
-function payOut(win, draw, how, stage, before) {
-  const p = purse(win, draw, how, stage); PROF.cash += p.total;
+function payOut(win, draw, how, stage, before, held) {
+  const p = purse(win, draw, how, stage, held); PROF.cash += p.total;
   const opened = G.mode === 'career' && win ? Object.values(ITEMS).filter(i => i.reward && i.reward > before && i.reward <= careerWins()) : [];
   p.opened = opened.map(i => i.label + (i.brand ? ' · ' + i.brand : '')); return p;
 }
@@ -9830,6 +9860,7 @@ const AI = { lat: 0, latT: 0, backT: 0, t: 1.2, combo: 0, seen: -1, dodgeAt: 0, 
    distance isn't «open» in the masher's sense — the step in took the mover's range away) */
 const AI_MEM = { win: 20, rep: 6, repN: 3, learn: 0.002, corner: 0.7, aft: 0.8, guardT: 4, blkRow: 3, ctrT: 2.5, ctrWait: 1.0,
   oDodge: 0.2, oTrade: 0.9, oBlock: 0, oGap: 0.6, oCtr: 0.5, oShell: 1, oSta: 12, oIn: 0, oPow: 1 };
+const perFrame = (p, dt) => 1 - Math.pow(1 - clamp(p, 0, 1), dt * 60);   // odds given for a frame at 60 FPS → for a frame of dt: the AI is as quick at 30 or 144 FPS
 const aiRead = () => clamp((DIFFS[G.diff].read - 0.4) / 0.46, 0, 1);
 function aiMemReset() { AI.open = 0; AI.mem = { a: [], fam: {}, guard: 0, blkRow: 0, ctrT: 0, pid: -1, dObj: null, blk: false, lastP: -9, round: 1, ctrN: 0 }; }
 function aiMemPush(e) { const a = AI.mem.a; a.push(e); if (a.length > AI_MEM.win) a.shift(); }
@@ -9910,7 +9941,7 @@ function ai(dt) {
   const free = (me.canAct() || (AI.combo && me.canChain())) && inReach;
   if (free && !AI.dodgeAt && !me.blocking) {
     const counter = me.counterUntil > G.t, waits = M.ctrT - AI_MEM.ctrT + AI_MEM.ctrWait > G.t && !counter;   // R-10: after three on his guard he waits for the man's counter
-    if ((AI.t <= 0 || (counter && rr() < S.counter * 0.4 + AI_MEM.oCtr * Math.max(open, M.ctrT > G.t ? A : 0))) && me.stamina > lerp(16, AI_MEM.oSta, open) && !waits) {   // R-10: he is as empty as I am — punch anyway
+    if ((AI.t <= 0 || (counter && rr() < perFrame(S.counter * 0.4 + AI_MEM.oCtr * Math.max(open, M.ctrT > G.t ? A : 0), dt))) && me.stamina > lerp(16, AI_MEM.oSta, open) && !waits) {   // R-10: he is as empty as I am — punch anyway
       if (counter) M.ctrT = 0;
       const w = Object.assign({}, S.w), pd = (pl.dodge && pl.dodge.type) || (pl.cur && pl.resolved && aiAfter());   // R-10: his usual slip after his punch
       if (pd === 'duck') { w.upperL += 3; w.upperR += 3; } if (pd === 'slipL' || pd === 'slipR') { w.hookL += 2; w.over += 2; } if (pd === 'lean') { w.cross += 3; w.over += 2; }
@@ -11081,10 +11112,12 @@ const ccPostsFrac = (P, cp, cl) => { let s = 0; for (const p of P) s += ccPostFr
 /* swing the wanted camera _cp about _cl (k ≥ 1e3 = a scripted move: left alone). down = [winner, loser] in kd / ko / result.
    Issue 81: a post that would take more than CC_FRAC of the frame weighs heavily — the arc goes round it, and if no swing within the
    limit clears it the camera also rises (CC_LIFT, m; the post then sits low in the shot under the men) */
+const CC_EVERY = 0.1;   // s between two searches: 45+ swings against every post cost more than the rest of the frame, and the camera takes ~0.4 s to follow anyway
 function camClear(dt, down, fit, FX) {
   if (fit) ccFit(_cp, _cl, fit, FX);
-  const vis = RINGSET.visible;
-  if (!vis && !down) CC.want = CC.wantL = 0; else {
+  const vis = RINGSET.visible; CC.wait = (CC.wait || 0) - dt;
+  if (!vis && !down) { CC.want = CC.wantL = 0; CC.wait = 0; }
+  else if (camCut || CC.wait <= 0 || CC.wasDown !== !!down) { CC.wait = CC_EVERY; CC.wasDown = !!down;
     const P = vis ? ccPostsWorld() : [], T = ccTargets(), lim = down ? CC_KO : CC_YAW;
     // the down man's side (+1 = towards +x): the task sends the camera there; the other way is allowed too, at a small price
     const side = down ? Math.sign(ccPt(down[1], -1, _ccD).x - ccPt(down[0], -1, _ccC).x) || 1 : 0;
@@ -11274,39 +11307,70 @@ function hudUpdate(dt) {
 /* render resolution: a computer renders at the height of the graphics preset (GFX.h; a 5K retina window would otherwise push ~11 Mpx
    through AO + bloom); a phone gets a pixel-ratio cap from the preset. In 'auto' the height and then the preset step down with the frame time */
 const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0 && !(window.matchMedia && matchMedia('(hover: hover)').matches));
-let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9 };
+let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9, fine: 0, lvUp: -1e9, lvStop: false, hit30: 0, n30: 0, cpu: 0, cap30: false, probe: null, asked: -1e9 };
 const resMax = () => TOUCH ? GFX.h : Math.min(GFX.h, VH * Math.max(1, window.devicePixelRatio || 1));   // the tallest frame this preset gives on this screen
 function applyRes() {
   const dpr = window.devicePixelRatio || 1, studio=fittingRoom(), cap=studio?1350000:GFX.level==='low'?960000:1180000;
   const pr = TOUCH&&(studio||GFX.mobileFilm) ? Math.min(dpr,2,(studio?900:GFX.h)/VH,Math.sqrt(cap/(VW*VH))) * (studio?1:Math.min(1,qH/GFX.h)) : TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr, GFX.h/Math.max(1,VH), Math.sqrt((GFX.mobileFilm ? 880000 : 5000000)/Math.max(1,VW*VH))) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
+  if (GFX.mobileFilm && !studio) fxaa.enabled = pr < 1.35;   // a phone in auto draws without MSAA: fine at a high pixel ratio, ragged once it has dropped
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(VW, VH, false); composer.setSize(VW, VH);
 }
-/* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset itself.
-   The height may come back when there is headroom (and waits twice as long after every attempt that did not hold); the preset never climbs
-   back on its own, so nothing ping-pongs. The level reached is remembered for the next start (choosing «авто» in the menu again forgets it). */
+/* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset
+   itself; 5 s in a row below 40 fps → the preset at once (#47). The height comes back when there is headroom (and waits twice as long after
+   every attempt that did not hold); after LV.hold s of steady 60 fps the preset may climb one level too, up to the one detected at the start —
+   if that does not last LV.trial s, it is not tried again in this session. The level reached is remembered for the next start.
+   A steady 30 fps with an idle CPU may be a screen capped at 30 Hz (battery saver), where a cheaper picture buys nothing: capTick halves
+   the resolution for a second — still 30 → DR.cap30, the picture is restored and 30 fps counts as full speed.
+   A preset the user picked in settings is never touched. */
+const LV = { hold: 25, trial: 45 }, HZ30 = { tol: 0.0025, share: 0.85, cpu: 20, settle: 0.4, look: 1, again: 120 };
+const lvIndex = () => GFX_ORDER.indexOf(GFX.level);
+const resFloor = () => !TOUCH ? Math.max(540, GFX.h * 0.75) : lvIndex() === 0 ? GFX.h * 0.6 : Math.max(650, GFX.h * 0.82);   // the cheapest level of a phone may go down to the pixels of the manual «низкая»
+const rigLag = () => GW.phase === 'draw' && lvIndex() < GFX_ORDER.indexOf(GFX.rig);   // the relief of the last step down is ready and waits for the bell
+function lvStep(d) {
+  const lighter = d < 0 && rigLag();   // still too slow: take it now, not one more level
+  if (d < 0 && !lighter && G.real - DR.lvUp < LV.trial) DR.lvStop = true;
+  DR[d < 0 ? 'lastDown' : 'lvUp'] = G.real; DR.slow = DR.bad = DR.good = DR.fine = 0; DR.wait = 2;
+  if (lighter) { GW.now = true; return; }
+  gfxAuto(GFX_ORDER[lvIndex() + d]);
+}
+/* → true while the question «is the screen itself at 30 Hz?» is open or answered with yes; asked before anything is lowered */
+function capAsk() {
+  if (DR.cap30 || DR.probe) return true;
+  if (DR.n30 < HZ30.share || DR.cpu > HZ30.cpu || G.real - DR.asked < HZ30.again) return false;
+  DR.asked = G.real; DR.probe = { t: 0, n: 0, hit: 0, qH }; qH = Math.round(qH / 2); applyRes(); return true;
+}
+function capTick(dt) {
+  const p = DR.probe; p.t += dt; if (p.t < HZ30.settle) return;
+  p.n++; if (Math.abs(dt - 1 / 30) < HZ30.tol) p.hit++;
+  if (p.t >= HZ30.settle + HZ30.look) capEnd(p.hit / p.n >= HZ30.share);
+}
+function capEnd(yes) { DR.cap30 = yes; qH = DR.probe.qH; DR.probe = null; applyRes(); DR.slow = DR.bad = DR.acc = DR.n = DR.hit30 = 0; DR.wait = 0.5; }
 function resTick(dt) {
+  gfxWarmTick();
+  if (DR.probe && G.state === 'menu') capEnd(false);
   if (GFX.set !== 'auto' || G.state === 'menu' || dt > 0.25 || dt <= 0 || document.hidden) return;
-  /* Stage 2 (#47): 5 s in a row below 40 fps → step the whole preset down once (a cooldown stops it cascading in one stall).
-     A preset the user picked in settings is never touched — this whole function is skipped above when GFX.set !== 'auto'. */
+  if (DR.probe) return capTick(dt);
   if (dt > 1 / 40) DR.slow += dt; else DR.slow = 0;
-  if (DR.slow >= 5 && G.real - DR.lastDown > 8) {
-    DR.slow = 0; DR.lastDown = G.real;
-    const li = GFX_ORDER.indexOf(GFX.level);
-    if (li > 0) { applyGfx(GFX_ORDER[li - 1]); DR.wait = 2; try { localStorage.setItem('bx_gfx_auto', GFX.level); } catch (_) {} }
-  }
-  if (DR.wait > 0) { DR.wait -= dt; return; }   // just changed something: let the shaders compile and the frame time settle
-  DR.acc += dt; DR.n++; if (DR.acc < 1) return;
-  const avg = DR.acc / DR.n; DR.acc = DR.n = 0;
+  if (Math.abs(dt - 1 / 30) < HZ30.tol) DR.hit30++;
+  DR.acc += dt; DR.n++;
+  if (DR.wait > 0 || GW.phase === 'compile') { DR.wait -= dt; DR.acc = DR.n = DR.hit30 = 0; return; }   // just changed something: let the frame time settle
+  if (DR.acc < 1) return;
+  const avg = DR.acc / DR.n; DR.n30 = DR.hit30 / DR.n; DR.cpu = PERF.last ? PERF.last.anim + PERF.last.phys + PERF.last.fx + PERF.last.misc + PERF.last.render : 0; DR.acc = DR.n = DR.hit30 = 0;
+  if (DR.cap30) { if (avg < 1 / 45) DR.cap30 = false; else if (avg < 1 / 27) { DR.slow = DR.bad = 0; return; } }
+  if (DR.slow >= 5 && G.real - DR.lastDown > 8 && (lvIndex() > 0 || rigLag())) { if (DR.cap30 || !capAsk()) lvStep(-1); return; }
   if (avg > 1 / 50) {   // hold ≥ 50 fps: 20 ms per frame
-    DR.good = 0; if (++DR.bad < 3) return; DR.bad = 0;
-    const cur = Math.min(qH, resMax()), floor = TOUCH ? Math.max(650, GFX.h*.82) : Math.max(540, GFX.h*.75), li = GFX_ORDER.indexOf(GFX.level);
+    DR.good = DR.fine = 0; if (++DR.bad < 3) return;
+    if (!DR.cap30 && capAsk()) return; DR.bad = 0;
+    const cur = Math.min(qH, resMax()), floor = resFloor(), li = lvIndex();
     if (G.real - DR.lastUp < 15) DR.upNeed = Math.min(DR.upNeed * 2, 48);   // the last step up did not hold
-    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * (TOUCH ? .93 : .87))); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
-    else if (li > 0) { applyGfx(GFX_ORDER[li - 1]); DR.wait = 2; try { localStorage.setItem('bx_gfx_auto', GFX.level); } catch (_) {} }
+    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * (TOUCH && li > 0 ? 0.93 : 0.87))); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
+    else if (li > 0 || rigLag()) lvStep(-1);
   } else if (avg < 1 / 58) {
-    DR.bad = 0; if (++DR.good < DR.upNeed) return; DR.good = 0;
-    const top = resMax(); if (qH < top - 1) { qH = Math.min(top, Math.round(qH / 0.87) + 1); DR.lastUp = G.real; applyRes(); DR.wait = 0.5; }
-  } else { DR.bad = 0; DR.good = 0; }
+    DR.bad = 0; DR.good++; DR.fine++;
+    const top = resMax();
+    if (qH < top - 1) { DR.fine = 0; if (DR.good >= DR.upNeed) { DR.good = 0; qH = Math.min(top, Math.round(qH / 0.87) + 1); DR.lastUp = G.real; applyRes(); DR.wait = 0.5; } }
+    else if (DR.fine >= LV.hold && !DR.lvStop && lvIndex() < GFX_ORDER.indexOf(GFX.detect)) lvStep(1);
+  } else { DR.bad = 0; DR.good = DR.fine = 0; }
 }
 function layout() {
   // a phone held upright gets the stage turned on its side; a computer never does — a tall window gets a 16:9 band instead
@@ -12165,7 +12229,7 @@ function locApply(L) {
     rim2.color.set('#ff9464');rim2.intensity*=1.15;fill.intensity*=.85;
     key.color.set('#ffecd7'); hemi.groundColor.set('#322435');
   }
-  gfxLights(GFX.level);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
+  gfxLights(GFX.rig);   // #47: a location rebuilds its accent lights — re-apply the low-preset light budget after retuning
   if (was !== L) FX.clearFloor();   // floor stains belong to the floor they fell on
   sfx.place(L.id);   // its ambience and the echo of its walls (06_fx_sound.js)
   ARENA.updateMatrixWorld(true);
@@ -12408,7 +12472,7 @@ EVT.on((type, e) => {
    Everything that burns is stateless shader animation (no CPU particles): flames / glows / lens flares / smoke are instanced cards
    whose base quad is degenerate (all four `position`s are 0, the corner is in `uv`) so the AO normal pass, which redraws the scene
    with its own material, draws nothing for them; sparks are Points (that pass skips points). Counts follow GFX.particles, the
-   number of fire lights follows GFX.level. */
+   number of fire lights follows GFX.rig (GFX.onRig below): another count is another program for every lit material. */
 const TIRE_N = 29, TIRE_R = 3.08, TIRE_W = 0.225, TIRE_RO = 0.33;   // 29 stacks of 0.66 m tyres close the circle
 const TIRE_TIERS = (() => { const R = locRng(412); return Array.from({ length: TIRE_N }, () => R() < 0.3 ? 2 : 3); })();
 const TIRE_FOG = '#15110f';
@@ -12752,8 +12816,8 @@ LOCS.tires = {
     yield 'fire';
 
     /* ── lamps: a flickering point light over every drum (shadowless; two of them on «low»), the headlights as one spot ── */
-    // visible as sync() will set them (two on «low»): the programs compiled while loading are keyed on the light count
-    this.lights = BAR.map((b, i) => { const p = new THREE.PointLight('#ff8a3a', 10, 11, 1.5); p.position.set(b.x * 0.97, 1.3, b.z * 0.97); p.visible = GFX.level !== 'low' || i < 2; g.add(p); return p; });
+    // visible as the rig sets them (two on «low»): the programs compiled while loading are keyed on the light count
+    this.lights = BAR.map((b, i) => { const p = new THREE.PointLight('#ff8a3a', 10, 11, 1.5); p.position.set(b.x * 0.97, 1.3, b.z * 0.97); p.visible = GFX.rig !== 'low' || i < 2; g.add(p); return p; });
     const hl = new THREE.SpotLight('#dfe8ff', 34, 22, 0.4, 0.75, 1.3); hl.position.copy(CAR).addScaledVector(carDir, 1.9).setY(0.82); hl.target.position.set(0, 0.95, 0); g.add(hl, hl.target);
 
     /* ── the crowd: three rows behind the tyres, nobody at the drums or in the lane of the headlights; more phones than usual ── */
@@ -12784,7 +12848,7 @@ LOCS.tires = {
       // flicker: two beating sines and a fast shiver, each drum on its own phase
       const f = 0.8 + 0.16 * Math.sin(t * 9.1 + i * 1.7) * Math.sin(t * 5.3 + i * 2.9) + 0.07 * Math.sin(t * 23 + i * 4.1) + 0.05 * Math.sin(t * 2.1 + i);
       fl.setComponent(i, f); avg += f / 4;
-      const L = this.lights[i]; L.visible = !low || i < 2; L.intensity = (low ? 15 : 10) * f;
+      this.lights[i].intensity = (GFX.rig === 'low' ? 15 : 10) * f;
     });
     if (ch) this.drumMesh.instanceMatrix.needsUpdate = true;
     this.drumMat.emissiveIntensity = 1.3 + avg;
@@ -12795,6 +12859,7 @@ LOCS.tires = {
     this.sparks.geometry.setDrawRange(0, Math.round(136 * GFX.particles));
   },
 };
+GFX.onRig.push(low => { const l = LOCS.tires.lights; if (l) l.forEach((p, i) => { p.visible = !low || i < 2; }); });
 /* ───────── location «Двор»: a yard between nine-storey panel blocks at dusk, a ring of people instead of ropes ─────────
    Layout (ARENA frame, circle centre = origin, the default camera looks from +z):
      house A — façade z = −15, x −26.8 … 2 (entrances with a canopy and a lamp at x = −18.8 and −6), its front garden and a row of parked cars;
@@ -15111,6 +15176,7 @@ function uiBack() {
   if (UI.scr === 'credits') return uiShow('settings', 'set-credits');
   if (UI.scr === 'settings' && UI.from === 'pause') return uiShow('pause', 'p-set');
   if (UI.scr === 'main' || G.state !== 'menu') return;
+  if (NET.role && !NET.started) netClose();   // leaving the lobby closes the room: a host role left behind kept the AI off in the next ordinary bout
   const back = { train: 'go-train', quick: 'go-quick', creator: 'go-fighter', shop: 'go-shop', social: 'go-social', story: 'go-story', settings: 'go-set', net: 'go-net' }[UI.scr];
   updateMenu(); uiShow('main', back);
 }
@@ -16261,6 +16327,67 @@ if (window.__perf) window.__perf.locReport = locReport;
 Object.assign(window.__loc || (window.__loc = {}), { prefetch: locPrefetch, kick: locPrefetchKick, next: locNext,
   dispose: locDispose, warm: locWarm, busy: locBusy, report: locReport, pump: locPumpFrame,
   cold: id => { const L = LOCS[id]; if (L && (L.group || L.job)) locDispose(L); setLocation(id, 'now'); } });   // keep __loc.set/get/LOCS of dbg_extra.js
+/* ───────── auto quality without the freeze ─────────
+   A preset with another rig (gfxRigOf, 00_gfx.js: shadows, number of lights, samples) needs another program or GPU pipeline for every
+   material. Made at once in the middle of a bout they stopped the picture for seconds, on the very machine that was already too slow.
+   gfxAuto(level) applies the cheap part of the preset now (resolution, AO, bloom, simulation budgets) and prepares the rest a few objects a
+   frame: phase 'compile' (the browser links the programs on its own threads; only a few at a time, or a program the fight itself needs
+   meanwhile would queue behind all of them) → 'draw' (each object once into a 4 × 4 target with the coming rig: Metal and the phone
+   drivers finish a pipeline only at its first draw; a heavy one can still hold a frame, so this waits for the end of the round, or for
+   the next verdict «still too slow»: GW.now, lvStep) → the rig is switched. */
+const GW_FLY = 3, GW_DRAW = 2, GW_MS = 5, GW_WAIT = 60, GW_LAYER = 31;   // programs being linked at once, objects drawn a frame, ms after which the frame's share ends, s after which the linker is not waited for, the layer the trial draws use
+function gfxAuto(level) {
+  try { if (level === GFX.detect) localStorage.removeItem('bx_gfx_auto'); else localStorage.setItem('bx_gfx_auto', level); } catch (_) { /* private mode: not remembered */ }
+  const a = gfxGetRig(), b = gfxRigOf(level); if (gfxSameRig(a, b) && a.msaa === b.msaa) return applyGfx(level);
+  applyGfx(level, true); gfxWarmStart();
+}
+function gfxWarmStart() {
+  scene.traverse(o => { if (o.isLight) o.layers.enable(GW_LAYER); });
+  Object.assign(GW, { level: GFX.level, phase: 'compile', loc: LOC_ON, list: gfxWarmList(), i: 0, progs: new Set(), n: 0, t0: G.real, now: false });
+}
+/* every material × object kind of the current scene; of the hidden ones only those that have been drawn before */
+function gfxWarmList() {
+  const list = LOC_ON && LOC_ON.group ? locGLList(LOC_ON) : [], seen = new Set(list), groups = new Set(Object.values(LOCS).map(o => o.group).filter(Boolean));
+  const walk = o => { if (groups.has(o)) return; if (o.material && !seen.has(o) && [].concat(o.material).some(m => renderer.properties.get(m).programs)) { seen.add(o); list.push(o); } for (const c of o.children) walk(c); };
+  walk(scene); return list;
+}
+/* fn() with the coming rig; the scene goes on being drawn with the old one (its programs stay cached in the materials) */
+function gfxWarmAs(objs, rt, fn) {
+  const now = gfxGetRig(), prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+  gfxSetRig(gfxRigOf(GW.level)); renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt);
+  try { fn(); } finally { renderer.setRenderTarget(prev); renderer.shadowMap.autoUpdate = auto; gfxSetRig(now); }
+  for (const o of objs) for (const m of [].concat(o.material)) m.needsUpdate = true;
+}
+function gfxWarmCompile(o) {
+  const ps = renderer.info.programs, p0 = ps.length;
+  gfxWarmAs([o], sceneRT, () => renderer.compile({ traverse: cb => cb(o), traverseVisible() {} }, camera, scene));
+  for (let i = p0; i < ps.length; i++) GW.progs.add(ps[i]);
+}
+function gfxWarmDraw(objs) {
+  const { msaa } = gfxRigOf(GW.level), mask = camera.layers.mask, cull = objs.map(o => o.frustumCulled);
+  if (!GW.rt || GW.rt.samples !== msaa) { if (GW.rt) GW.rt.dispose(); GW.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: msaa }); }
+  for (const o of objs) { o.layers.enable(GW_LAYER); o.frustumCulled = false; }
+  camera.layers.set(GW_LAYER);
+  try { gfxWarmAs(objs, GW.rt, () => renderer.render(scene, camera)); }
+  finally { camera.layers.mask = mask; objs.forEach((o, i) => { o.layers.disable(GW_LAYER); o.frustumCulled = cull[i]; }); }
+}
+function gfxWarmTick() {
+  if (!GW.phase || GLX.lost) return;
+  if (GW.loc !== LOC_ON) return gfxWarmStart();   // another place, other materials
+  if (GW.phase === 'compile') {
+    const t0 = performance.now();
+    for (const p of GW.progs) if (p.isReady()) { GW.progs.delete(p); GW.n++; }
+    while (GW.i < GW.list.length && GW.progs.size < GW_FLY && performance.now() - t0 < GW_MS) gfxWarmCompile(GW.list[GW.i++]);
+    if ((GW.i >= GW.list.length && !GW.progs.size) || G.real - GW.t0 > GW_WAIT) { GW.phase = 'draw'; GW.i = 0; }
+  } else if (!GW.now && (G.state === 'fight' || G.state === 'kd')) return;
+  else if (GW.i < GW.list.length) { gfxWarmDraw(GW.list.slice(GW.i, GW.i + GW_DRAW)); GW.i += GW_DRAW; }
+  else {
+    GW.last = { level: GW.level, objs: GW.list.length, progs: GW.n, sec: G.real - GW.t0 }; GW.list = GW.progs = null;
+    if (DR.lvUp > DR.lastDown) DR.lvUp = G.real;   // the trial of a climb (LV.trial) starts when the whole preset is in use
+    const h = qH; applyGfx(GW.level); if (h !== qH) { qH = Math.min(h, resMax()); applyRes(); }   // the height reached meanwhile stays
+    DR.slow = DR.bad = 0; DR.wait = 2;   // the frames of the trial draws are not the speed of the new rig
+  }
+}
 /* ───────── issue 49: «Бой с другом» — PeerJS P2P, host-authoritative 1v1 ─────────
    One ES module scope with all the other game files, so everything here is a hoisted function. The host keeps running the
    fight exactly as it does against the AI; netHostAI() only replaces ai() as the source of P2's decisions (08_ai_flow.js).
@@ -16417,6 +16544,7 @@ async function netCreate() {
   if (NET.role) return;
   netSt('Загружаем PeerJS…');
   try { await netLoadPeer(); } catch (e) { NET.loading = null; return netSt('Не удалось загрузить PeerJS. Нужен интернет.', true); }
+  if (UI.scr !== 'net') return;   // he left the screen while PeerJS was loading
   NET.role = 'host'; NET.host = true; NET.guest = false;
   NET.code = netCode(); NET.saved = null;
   uiShow('net'); netRoomUI(NET.code); netSt('Создаём комнату…');
@@ -16434,6 +16562,7 @@ async function netJoin(code) {
   if (code.length !== 6) return netSt('Нужен код из 6 символов', true);
   netSt('Загружаем PeerJS…');
   try { await netLoadPeer(); } catch (e) { NET.loading = null; return netSt('Не удалось загрузить PeerJS. Нужен интернет.', true); }
+  if (UI.scr !== 'net') return;   // he left the screen while PeerJS was loading
   NET.role = 'guest'; NET.host = false; NET.guest = true; NET.code = code;
   netRoomUI(code); netSt('Подключаемся к комнате ' + code + '…');
   const peer = new Peer({ config: NET_ICE, debug: 0 });
@@ -16920,7 +17049,7 @@ function netWinByDrop() {
   msg(started ? 'Победа — соперник отключился' : 'Соперник отключился', 'tip');
 }
 function netClose() {
-  const had = !!NET.role;
+  const had = !!NET.role, bout = NET.started;
   clearTimeout(NET.retryT);
   NET.role = null; NET.host = false; NET.guest = false; NET.started = false; NET.oLook = null; NET.over = null;
   NET.conn = null; NET.dropT = 0; NET.closing = true; NET.roomShown = false;
@@ -16934,7 +17063,7 @@ function netClose() {
   NET.snaps.length = 0; NET.evs.length = 0; NET.pops.length = 0; NET.pop.length = 0; NET.q.length = 0; NET.iq.length = 0;
   NET.first = true; NET.evI = 0; NET.acc = 0; NET.pingAcc = 0;
   NET.seq = NET.ack = NET.hs = NET.bAck = 0; NET.lagQ.length = 0; if (P2) netPredReset();   // R-25
-  $('n1').textContent = myName(); $('st2').textContent = '';
+  $('n1').textContent = myName(); if (bout) $('st2').textContent = '';
   if (had) netHome();
   setTimeout(() => { NET.closing = false; }, 0);
 }

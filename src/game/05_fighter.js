@@ -213,7 +213,7 @@ class Fighter {
     this.hp = 100; this.hpCap = 100; this.hitT = -9; this.stamina = 100; this.staT = 0; this.cur = null; this.release = false; this.resolved = false; this.whiff = false; this.punchId = 0;
     if (this.wrapU) this.wrapU.uWB.value.set(0, 0);
     this.gu = null; this.wobble = 0; this.kdCount = 0; this.cutLook = false; this.doomed = null; this.liver = null; this.wind = 0; this.adv = 0; this.advV = 0; this.knock = 0; this.dmgMul = 1; if (this.mark) { this.group.position.copy(this.mark); this.slide = null; }
-    this.dodge = null; this.stunUntil = 0; this.counterUntil = 0; this.ko = false; this.frozen = false; this.rag.stop(); this.aimW = 0; this.bodyShot = false; this.blocking = false; this.blockW = 0; this.daze = 0; this.wantBody = false;
+    this.dodge = null; this.dgHeat = this.dgT = 0; this.stunUntil = 0; this.counterUntil = 0; this.ko = false; this.frozen = false; this.rag.stop(); this.aimW = 0; this.bodyShot = false; this.blocking = false; this.blockW = 0; this.daze = 0; this.wantBody = false;
     this.guardDown = 0; this.brkT0 = -9;   // a broken guard: down until guardDown, hands flung apart from brkT0 (issue 41)
     // issue 44 — reaction state: the series counter, the deferred trunk impulse, the body-shot fold / deflate
     this.rxN = 0; this.rxLast = -9; this.rxFollow = null; this.deflateT = -9; this.foldPt = null; this.foldSide = 0; this.rxLog = null;
@@ -513,12 +513,17 @@ class Fighter {
     // out of gas: the fist travels wide and lands roughly where it was meant to
     const ex = this.tired ? 1 : clamp((25 - this.stamina) / 25, 0, 1) * 0.5;
     this.aimJit = (this.aimJit || new V3()).set((rr() - 0.5) * 0.14, (rr() - 0.5) * 0.12, (rr() - 0.5) * 0.1).multiplyScalar(ex); this.wide = ex;
-    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.punchId++; this.ctPrev=null; this.dodge = null; this.aimArm = P.arm;
+    this.cur = n; this.release = false; this.resolved = false; this.whiff = false; this.slipped = false; this.punchId++; this.ctPrev=null; this.dodge = null; this.aimArm = P.arm;
     this.bodyShot = (P.type === 'straight' || P.type === 'hook') && this.wantBody; this.wantBody = false;
     if (this.bodyShot) { const kn = this.knuckle(_v1), o = this.other.ribs; this.ribIdx = o[0].w.distanceTo(kn) < o[1].w.distanceTo(kn) ? 0 : 1; }
     this.stamina = Math.max(0, this.stamina - P.sta * (1 - 0.05 * SK(this, 'sta')) * (this.heavy ? 1.7 : 1)); this.staT = G.t + 0.55 + (this.stamina < 10 ? 0.35 : 0);
   }
-  startDodge(type) { this.dodge = { type, t: 0 }; this.stamina = Math.max(0, this.stamina - 4); this.staT = G.t + 0.3; }
+  startDodge(type) {
+    // people only: the AI rolls dice for every punch it sees (DIFFS.dodge), it has no button to mash
+    const heat = this === P2 && !NET.role ? 0 : clamp(this.dgHeat - Math.max(0, G.t - this.dgT) * DODGE.cool, 0, DODGE.max), k = Math.max(DODGE.min, 1 - DODGE.fade * heat);
+    this.dodge = { type, t: 0, k, end: DODGE.from + (DODGE.to - DODGE.from) * k }; this.dgHeat = heat + 1; this.dgT = G.t;
+    this.stamina = Math.max(0, this.stamina - DODGE.sta * (1 + heat)); this.staT = G.t + 0.3;
+  }
   knuckle(v) {
     if (this.gear.baton && this.aimArm === BATON.arm) return v.copy(GEAR.batonHit).applyMatrix4(this.bones[`CC_Base_${BATON.arm}_Hand`].matrixWorld);   // R-18: the striking point on the shaft
     return v.setFromMatrixPosition(this.bones[`CC_Base_${this.aimArm}_Mid1`].matrixWorld);
@@ -723,11 +728,12 @@ class Fighter {
     if (this.cur) {
       const P = PUNCH[this.cur], t = this.act[this.cur].time, sc = (this.tsBase || 1) * (t < P.impact ? (this.tsWind || 1) : FOLLOW_K); this.act[this.cur].setEffectiveTimeScale(sc); this.aImpactIn = (P.impact - t) / Math.max(0.3, sc);
       // the punch lands when the knuckles actually touch the face (or ribs); if they never do, it is decided at the end of the window
-      if (!synchronousContact(this) && !this.resolved && t >= P.impact - 0.14) { const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
+      if (!synchronousContact(this) && !this.resolved && t >= P.impact - 0.14) { noteSlip(this, this.cur); const c = contactTest(this, this.other); if (c || t >= P.impact + 0.06) { this.resolved = true;
         // no touch by the end of the swing: a graze if the knuckles were within a few cm, otherwise it is thin air
         // (R-25: a P2P guest only predicts the swing of his own man — whether it landed is the host's call, here it just times the recovery)
-        const hit = c || (BAG.on ? bagMiss(this) < 0.14 : this.other.ko || nearMiss(this, this.other) < (PUNCH[this.cur].type === 'upper' ? 0.1 : 0.06));
-        if (NET.guest) this.whiff = !hit; else if (hit) resolveHit(this, this.cur, c); else whiffPunch(this); } }
+        if (NET.guest) this.whiff = !(c || (this.other.ko || grazes(this, this.cur)) && !this.slipped);
+        else if (BAG.on) { if (c || bagMiss(this) < 0.14) resolveHit(this, this.cur, c); else whiffPunch(this); }
+        else landPunch(this, this.cur, c); } }
       if (this.cur && this.resolved) { if (!this.release && t >= P.impact + (this.whiff ? (synchronousContact(this)?.20:.30) : .13)) { this.release = true; this.relN = this.cur; } if (this.release && this.relN === this.cur && t >= P.impact + (this.whiff ? (synchronousContact(this)?.37:.52) : .24)) this.cur = null; }
     }
     if (this.daze > 0) { this.daze = Math.max(this.hp < 25 ? 0.5 : 0, this.daze - dt * 0.1);
@@ -737,7 +743,7 @@ class Fighter {
   }
   pose(dt) {
     let duck = 0, lean = 0, slip = 0;
-    if (this.dodge) { const d = this.dodge; d.t += dt; const a = sstep(0, 0.09, d.t) * (1 - sstep(0.36, 0.6, d.t)); if (d.type === 'duck') duck = a; else if (d.type === 'lean') lean = a; else slip = a * (d.type === 'slipL' ? 1 : -1); if (d.t > 0.6) this.dodge = null; }
+    if (this.dodge) { const d = this.dodge; d.t += dt; const a = d.k * sstep(0, 0.09, d.t) * (1 - sstep(0.36, 0.6, d.t)); if (d.type === 'duck') duck = a; else if (d.type === 'lean') lean = a; else slip = a * (d.type === 'slipL' ? 1 : -1); if (d.t > 0.6) this.dodge = null; }
     // guard state (issue 41): a break locks it out for BLK.downT; the hands are flung apart for the first BLK.flyT of that.
     // The button may still be held — the target is 0 until the lockout ends, then the guard rises again on its own.
     const broken = (this.guardDown || 0) > G.t, bt = G.t - (this.brkT0 ?? -9);
@@ -1099,7 +1105,8 @@ class Fighter {
       this.simAcc = (this.simAcc || 0) + dt; this.simN = (this.simN || 0) + 1;
       if (GFX.simSkip < 2 || ((this.simN + (this.isPlayer ? 0 : 1)) & 1) === 0) {
         const sd = Math.min(this.simAcc, 0.05), steps = sd > (GFX.simSkip < 2 ? 0.02 : 0.04) ? 2 : 1, h = sd / steps; this.simAcc = 0;
-        for (let s = 0; s < steps; s++) { if (SV) this.shorts.step(h); if (!still) { if (HS) HS.ps.step(h); for (const t of this.tails) t.ps.step(h); } }
+        if (SV) { const n = sd > 0.04 ? 2 : 1; for (let s = 0; s < n; s++) this.shorts.step(sd / n); }   // one step down to 25 FPS: a second one on a slow frame made it slower still
+        for (let s = 0; s < steps; s++) { if (!still) { if (HS) HS.ps.step(h); for (const t of this.tails) t.ps.step(h); } }
       } else { if (SV) { simPin(this.shorts); this.shorts.constrain(); } keepN = true;
         if (!still && this._hfP && (HS || this.tails.length)) { _hcM.multiplyMatrices(this.headFrame, _hcI.copy(this._hfP).invert()); if (HS) simCarry(HS.ps, _hcM); for (const t of this.tails) simCarry(t.ps, _hcM); }
         if (HS) simPin(HS.ps); for (const t of this.tails) simPin(t.ps); }

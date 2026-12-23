@@ -31,6 +31,7 @@ const AI = { lat: 0, latT: 0, backT: 0, t: 1.2, combo: 0, seen: -1, dodgeAt: 0, 
    distance isn't «open» in the masher's sense — the step in took the mover's range away) */
 const AI_MEM = { win: 20, rep: 6, repN: 3, learn: 0.002, corner: 0.7, aft: 0.8, guardT: 4, blkRow: 3, ctrT: 2.5, ctrWait: 1.0,
   oDodge: 0.2, oTrade: 0.9, oBlock: 0, oGap: 0.6, oCtr: 0.5, oShell: 1, oSta: 12, oIn: 0, oPow: 1 };
+const perFrame = (p, dt) => 1 - Math.pow(1 - clamp(p, 0, 1), dt * 60);   // odds given for a frame at 60 FPS → for a frame of dt: the AI is as quick at 30 or 144 FPS
 const aiRead = () => clamp((DIFFS[G.diff].read - 0.4) / 0.46, 0, 1);
 function aiMemReset() { AI.open = 0; AI.mem = { a: [], fam: {}, guard: 0, blkRow: 0, ctrT: 0, pid: -1, dObj: null, blk: false, lastP: -9, round: 1, ctrN: 0 }; }
 function aiMemPush(e) { const a = AI.mem.a; a.push(e); if (a.length > AI_MEM.win) a.shift(); }
@@ -111,7 +112,7 @@ function ai(dt) {
   const free = (me.canAct() || (AI.combo && me.canChain())) && inReach;
   if (free && !AI.dodgeAt && !me.blocking) {
     const counter = me.counterUntil > G.t, waits = M.ctrT - AI_MEM.ctrT + AI_MEM.ctrWait > G.t && !counter;   // R-10: after three on his guard he waits for the man's counter
-    if ((AI.t <= 0 || (counter && rr() < S.counter * 0.4 + AI_MEM.oCtr * Math.max(open, M.ctrT > G.t ? A : 0))) && me.stamina > lerp(16, AI_MEM.oSta, open) && !waits) {   // R-10: he is as empty as I am — punch anyway
+    if ((AI.t <= 0 || (counter && rr() < perFrame(S.counter * 0.4 + AI_MEM.oCtr * Math.max(open, M.ctrT > G.t ? A : 0), dt))) && me.stamina > lerp(16, AI_MEM.oSta, open) && !waits) {   // R-10: he is as empty as I am — punch anyway
       if (counter) M.ctrT = 0;
       const w = Object.assign({}, S.w), pd = (pl.dodge && pl.dodge.type) || (pl.cur && pl.resolved && aiAfter());   // R-10: his usual slip after his punch
       if (pd === 'duck') { w.upperL += 3; w.upperR += 3; } if (pd === 'slipL' || pd === 'slipR') { w.hookL += 2; w.over += 2; } if (pd === 'lean') { w.cross += 3; w.over += 2; }

@@ -1,7 +1,7 @@
 /* ───────── graphics presets (GFX), auto level, performance overlay (F3) ─────────
    applyGfx(level) switches on the fly: AO, shadows, MSAA / FXAA, bloom, render height and the budgets of the secondary simulations.
    Hooks for other systems (locations: crowd, fire, smoke): GFX.particles (0..1, multiply particle counts by it), GFX.crowd (0..1, crowd
-   density), GFX.simSkip (2 = secondary simulations may run every other frame); GFX.onChange.push(fn) is called after every level change. */
+   density), GFX.simSkip (2 = secondary simulations may run every other frame); GFX.onChange.push(fn) is called after every level change, GFX.onRig.push(low => …) switches the lamps a location drops on low. */
 const GFX_ORDER = ['low', 'medium', 'high', 'ultra'];
 const GFX_LABEL = { auto: 'авто', low: 'низкая', medium: 'средняя', high: 'высокая', ultra: 'ультра' };
 const GFX_PRESET = {
@@ -15,7 +15,7 @@ const GFX_PRESET = {
   high:   { h: 1080, ao: 12, aoScale: 1,   msaa: 4, bloom: true,  shadow: 2048, soft: true,  tpr: 1.75, simSkip: 1, particles: 1,   crowd: 1 },
   ultra:  { h: 1440, ao: 16, aoScale: 1,   msaa: 4, bloom: true,  shadow: 2048, soft: true,  tpr: 2,    simSkip: 1, particles: 1,   crowd: 1 },
 };
-const GFX = { level: 'high', set: 'auto', detect: 'high', gpu: '', h: 1080, tpr: 1.75, aoScale: 1, simSkip: 1, particles: 1, crowd: 1, onChange: [], ready: false };
+const GFX = { level: 'high', set: 'auto', detect: 'high', gpu: '', h: 1080, tpr: 1.75, aoScale: 1, simSkip: 1, particles: 1, crowd: 1, onChange: [], onRig: [], ready: false };
 
 /* the scene is drawn into its own multisampled target; the composer's ping-pong buffers are plain — before, every full-screen pass
    (NaN scrub, AO blend, bloom) was rasterised into a 4× MSAA half-float buffer and resolved again */
@@ -52,50 +52,49 @@ const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; composer.addPass(
   RINGSET.traverse(o => { if (o !== RINGSET) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
 }
 
-function applyGfx(level) {
+/* the part of a preset that every material's program or GPU pipeline depends on: shadows on / off, their filter, the number of lights,
+   the samples of the scene target. Changing it costs one compile of the whole scene (seconds on a weak machine), so auto mode prepares
+   everything first: GW + gfxAuto (17a_gfx_warm.js) */
+const GW = { level: null, phase: '', loc: null, list: null, i: 0, progs: null, n: 0, t0: 0, now: false, rt: null, last: null };
+const gfxPhone = level => lowEnd && GFX.set === 'auto' && (level === 'medium' || level === 'low');
+function gfxRigOf(level) { const P = GFX_PRESET[level], ph = gfxPhone(level); return { shadow: P.shadow > 0 && !ph, type: P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, low: level === 'low', msaa: ph ? 0 : lowEnd ? Math.min(P.msaa, 2) : P.msaa }; }
+function gfxSetRig(R) { renderer.shadowMap.enabled = key.castShadow = R.shadow; if (R.shadow) renderer.shadowMap.type = R.type; rim2.visible = fill.visible = !R.low; for (const f of GFX.onRig) f(R.low); }
+const gfxGetRig = () => ({ shadow: renderer.shadowMap.enabled, type: renderer.shadowMap.type, low: !rim2.visible, msaa: sceneRT.samples });
+const gfxSameRig = (a, b) => a.shadow === b.shadow && a.low === b.low && (a.type === b.type || !a.shadow);
+function gfxDirty() { scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+function applyGfx(level, keepRig) {   // keepRig: everything but the rig (it follows when its programs are ready)
   if (!GFX_PRESET[level]) level = 'high';
   // Mobile auto: spend the saved second scene draw and the five-level
   // bloom on the fighters, the front row and a clean silhouette. Explicit
   // presets are left intact so a player can compare on the same hardware.
-  const phone=lowEnd && GFX.set==='auto' && (level==='medium'||level==='low');
+  const phone=gfxPhone(level);
   const P = phone ? {...GFX_PRESET[level], msaa:0, bloom:false, shadow:0, tpr:2, crowd:level==='low'?.28:.46} : GFX_PRESET[level];
   GFX.mobileFilm=phone; GFX.level = level;
   GFX.h = P.h; GFX.tpr = P.tpr; GFX.simSkip = P.simSkip; GFX.particles = P.particles; GFX.crowd = P.crowd; GFX.aoScale = P.aoScale;
   if (gtao) { gtao.enabled = P.ao > 0; if (P.ao > 0) { gtao.updateGtaoMaterial({ samples: P.ao }); gtao.updatePdMaterial({ samples: P.ao }); } }
   bloom.enabled = P.bloom;
-  const msaa = lowEnd ? Math.min(P.msaa, 2) : P.msaa;
-  if (sceneRT.samples !== msaa) { sceneRT.samples = msaa; sceneRT.dispose(); }
-  fxaa.enabled = msaa === 0 && !phone;
   // shadows: off entirely on the cheapest preset (the shadow pass is a second render of every fighter — ~40–60k tris and a
   // dozen draw calls). Toggling shadowMap.enabled changes the shader defines of every lit material, so recompile them once.
   const shadowOn = P.shadow > 0;
-  if (renderer.shadowMap.enabled !== shadowOn || key.castShadow !== shadowOn) {
-    renderer.shadowMap.enabled = shadowOn; key.castShadow = shadowOn;
-    scene.traverse(o => { const m = o.material; if (!m) return; if (Array.isArray(m)) for (const x of m) x.needsUpdate = true; else m.needsUpdate = true; });
-  }
-  const type = P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  if (renderer.shadowMap.type !== type) {   // the filter is compiled into every lit material
-    renderer.shadowMap.type = type;
-    scene.traverse(o => { const m = o.material; if (!m) return; if (Array.isArray(m)) for (const x of m) x.needsUpdate = true; else m.needsUpdate = true; });
+  if (!keepRig) {
+    const R = gfxRigOf(level), same = gfxSameRig(gfxGetRig(), R); GW.phase = ''; gfxSetRig(R); GFX.rig = level; if (!same) gfxDirty();
+    if (sceneRT.samples !== R.msaa) { sceneRT.samples = R.msaa; sceneRT.dispose(); }
+    fxaa.enabled = R.msaa === 0 && !phone;
   }
   if (shadowOn && key.shadow.mapSize.x !== P.shadow) { key.shadow.mapSize.set(P.shadow, P.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } }
-  gfxLights(level);
   if (GFX.ready) { qH = GFX.h; applyRes(); }
   for (const f of GFX.onChange) f(GFX);
 }
 /* dynamic lights on low: keep the hemisphere, the key spot and one rim (3 shared lights); drop the two extra directional fills.
    The per-location accent spots/points stay — each location already trims them on low (tires / yard / metro use `lite`) and their
-   glow is baked into emissive cards, so hiding them here would leave those scenes unlit. Called on preset change and after
-   setLocation retunes the lights. */
-function gfxLights(level) {
-  const low = level === 'low';
-  rim2.visible = !low; fill.visible = !low;
-}
+   glow is baked into emissive cards, so hiding them here would leave those scenes unlit. Called after setLocation retunes the lights
+   (with GFX.rig: the level whose programs are in use, it may lag behind GFX.level while the next ones are being prepared). */
+function gfxLights(level) { rim2.visible = fill.visible = level !== 'low'; }
 /* menu choice: 'auto' or a fixed level (saved) */
 function setGfx(v) {
   if (v !== 'auto' && !GFX_PRESET[v]) v = 'auto';
   GFX.set = v; try { localStorage.setItem('bx_gfx', v); if (v === 'auto') localStorage.removeItem('bx_gfx_auto'); } catch (_) {}
-  DR.acc = DR.n = DR.good = DR.bad = DR.slow = 0; DR.wait = 1; DR.upNeed = 6;
+  Object.assign(DR, { acc: 0, n: 0, good: 0, bad: 0, slow: 0, fine: 0, wait: 1, upNeed: 6, lvStop: false, cap30: false, probe: null });
   applyGfx(v === 'auto' ? GFX.detect : v);
 }
 {

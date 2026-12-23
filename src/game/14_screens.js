@@ -29,6 +29,7 @@ function uiBack() {
   if (UI.scr === 'credits') return uiShow('settings', 'set-credits');
   if (UI.scr === 'settings' && UI.from === 'pause') return uiShow('pause', 'p-set');
   if (UI.scr === 'main' || G.state !== 'menu') return;
+  if (NET.role && !NET.started) netClose();   // leaving the lobby closes the room: a host role left behind kept the AI off in the next ordinary bout
   const back = { train: 'go-train', quick: 'go-quick', creator: 'go-fighter', shop: 'go-shop', social: 'go-social', story: 'go-story', settings: 'go-set', net: 'go-net' }[UI.scr];
   updateMenu(); uiShow('main', back);
 }

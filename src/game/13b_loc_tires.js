@@ -7,7 +7,7 @@
    Everything that burns is stateless shader animation (no CPU particles): flames / glows / lens flares / smoke are instanced cards
    whose base quad is degenerate (all four `position`s are 0, the corner is in `uv`) so the AO normal pass, which redraws the scene
    with its own material, draws nothing for them; sparks are Points (that pass skips points). Counts follow GFX.particles, the
-   number of fire lights follows GFX.level. */
+   number of fire lights follows GFX.rig (GFX.onRig below): another count is another program for every lit material. */
 const TIRE_N = 29, TIRE_R = 3.08, TIRE_W = 0.225, TIRE_RO = 0.33;   // 29 stacks of 0.66 m tyres close the circle
 const TIRE_TIERS = (() => { const R = locRng(412); return Array.from({ length: TIRE_N }, () => R() < 0.3 ? 2 : 3); })();
 const TIRE_FOG = '#15110f';
@@ -351,8 +351,8 @@ LOCS.tires = {
     yield 'fire';
 
     /* ── lamps: a flickering point light over every drum (shadowless; two of them on «low»), the headlights as one spot ── */
-    // visible as sync() will set them (two on «low»): the programs compiled while loading are keyed on the light count
-    this.lights = BAR.map((b, i) => { const p = new THREE.PointLight('#ff8a3a', 10, 11, 1.5); p.position.set(b.x * 0.97, 1.3, b.z * 0.97); p.visible = GFX.level !== 'low' || i < 2; g.add(p); return p; });
+    // visible as the rig sets them (two on «low»): the programs compiled while loading are keyed on the light count
+    this.lights = BAR.map((b, i) => { const p = new THREE.PointLight('#ff8a3a', 10, 11, 1.5); p.position.set(b.x * 0.97, 1.3, b.z * 0.97); p.visible = GFX.rig !== 'low' || i < 2; g.add(p); return p; });
     const hl = new THREE.SpotLight('#dfe8ff', 34, 22, 0.4, 0.75, 1.3); hl.position.copy(CAR).addScaledVector(carDir, 1.9).setY(0.82); hl.target.position.set(0, 0.95, 0); g.add(hl, hl.target);
 
     /* ── the crowd: three rows behind the tyres, nobody at the drums or in the lane of the headlights; more phones than usual ── */
@@ -383,7 +383,7 @@ LOCS.tires = {
       // flicker: two beating sines and a fast shiver, each drum on its own phase
       const f = 0.8 + 0.16 * Math.sin(t * 9.1 + i * 1.7) * Math.sin(t * 5.3 + i * 2.9) + 0.07 * Math.sin(t * 23 + i * 4.1) + 0.05 * Math.sin(t * 2.1 + i);
       fl.setComponent(i, f); avg += f / 4;
-      const L = this.lights[i]; L.visible = !low || i < 2; L.intensity = (low ? 15 : 10) * f;
+      this.lights[i].intensity = (GFX.rig === 'low' ? 15 : 10) * f;
     });
     if (ch) this.drumMesh.instanceMatrix.needsUpdate = true;
     this.drumMat.emissiveIntensity = 1.3 + avg;
@@ -394,3 +394,4 @@ LOCS.tires = {
     this.sparks.geometry.setDrawRange(0, Math.round(136 * GFX.particles));
   },
 };
+GFX.onRig.push(low => { const l = LOCS.tires.lights; if (l) l.forEach((p, i) => { p.visible = !low || i < 2; }); });

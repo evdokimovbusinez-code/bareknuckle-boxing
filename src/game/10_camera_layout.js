@@ -115,10 +115,12 @@ const ccPostsFrac = (P, cp, cl) => { let s = 0; for (const p of P) s += ccPostFr
 /* swing the wanted camera _cp about _cl (k ≥ 1e3 = a scripted move: left alone). down = [winner, loser] in kd / ko / result.
    Issue 81: a post that would take more than CC_FRAC of the frame weighs heavily — the arc goes round it, and if no swing within the
    limit clears it the camera also rises (CC_LIFT, m; the post then sits low in the shot under the men) */
+const CC_EVERY = 0.1;   // s between two searches: 45+ swings against every post cost more than the rest of the frame, and the camera takes ~0.4 s to follow anyway
 function camClear(dt, down, fit, FX) {
   if (fit) ccFit(_cp, _cl, fit, FX);
-  const vis = RINGSET.visible;
-  if (!vis && !down) CC.want = CC.wantL = 0; else {
+  const vis = RINGSET.visible; CC.wait = (CC.wait || 0) - dt;
+  if (!vis && !down) { CC.want = CC.wantL = 0; CC.wait = 0; }
+  else if (camCut || CC.wait <= 0 || CC.wasDown !== !!down) { CC.wait = CC_EVERY; CC.wasDown = !!down;
     const P = vis ? ccPostsWorld() : [], T = ccTargets(), lim = down ? CC_KO : CC_YAW;
     // the down man's side (+1 = towards +x): the task sends the camera there; the other way is allowed too, at a small price
     const side = down ? Math.sign(ccPt(down[1], -1, _ccD).x - ccPt(down[0], -1, _ccC).x) || 1 : 0;
@@ -308,39 +310,70 @@ function hudUpdate(dt) {
 /* render resolution: a computer renders at the height of the graphics preset (GFX.h; a 5K retina window would otherwise push ~11 Mpx
    through AO + bloom); a phone gets a pixel-ratio cap from the preset. In 'auto' the height and then the preset step down with the frame time */
 const TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0 && !(window.matchMedia && matchMedia('(hover: hover)').matches));
-let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9 };
+let qH = GFX.h; const DR = { acc: 0, n: 0, good: 0, bad: 0, wait: 0, upNeed: 6, lastUp: -1e9, slow: 0, lastDown: -1e9, fine: 0, lvUp: -1e9, lvStop: false, hit30: 0, n30: 0, cpu: 0, cap30: false, probe: null, asked: -1e9 };
 const resMax = () => TOUCH ? GFX.h : Math.min(GFX.h, VH * Math.max(1, window.devicePixelRatio || 1));   // the tallest frame this preset gives on this screen
 function applyRes() {
   const dpr = window.devicePixelRatio || 1, studio=fittingRoom(), cap=studio?1350000:GFX.level==='low'?960000:1180000;
   const pr = TOUCH&&(studio||GFX.mobileFilm) ? Math.min(dpr,2,(studio?900:GFX.h)/VH,Math.sqrt(cap/(VW*VH))) * (studio?1:Math.min(1,qH/GFX.h)) : TOUCH ? Math.max(0.5, Math.min(dpr, GFX.tpr, GFX.h/Math.max(1,VH), Math.sqrt((GFX.mobileFilm ? 880000 : 5000000)/Math.max(1,VW*VH))) * Math.min(1, qH / GFX.h)) : clamp(qH / VH, 0.4, Math.max(1, dpr));
+  if (GFX.mobileFilm && !studio) fxaa.enabled = pr < 1.35;   // a phone in auto draws without MSAA: fine at a high pixel ratio, ragged once it has dropped
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(VW, VH, false); composer.setSize(VW, VH);
 }
-/* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset itself.
-   The height may come back when there is headroom (and waits twice as long after every attempt that did not hold); the preset never climbs
-   back on its own, so nothing ping-pongs. The level reached is remembered for the next start (choosing «авто» in the menu again forgets it). */
+/* auto: the average frame stays above 20 ms (50 fps) for 3 s → first the render height goes down (to 75 % of the preset's), then the preset
+   itself; 5 s in a row below 40 fps → the preset at once (#47). The height comes back when there is headroom (and waits twice as long after
+   every attempt that did not hold); after LV.hold s of steady 60 fps the preset may climb one level too, up to the one detected at the start —
+   if that does not last LV.trial s, it is not tried again in this session. The level reached is remembered for the next start.
+   A steady 30 fps with an idle CPU may be a screen capped at 30 Hz (battery saver), where a cheaper picture buys nothing: capTick halves
+   the resolution for a second — still 30 → DR.cap30, the picture is restored and 30 fps counts as full speed.
+   A preset the user picked in settings is never touched. */
+const LV = { hold: 25, trial: 45 }, HZ30 = { tol: 0.0025, share: 0.85, cpu: 20, settle: 0.4, look: 1, again: 120 };
+const lvIndex = () => GFX_ORDER.indexOf(GFX.level);
+const resFloor = () => !TOUCH ? Math.max(540, GFX.h * 0.75) : lvIndex() === 0 ? GFX.h * 0.6 : Math.max(650, GFX.h * 0.82);   // the cheapest level of a phone may go down to the pixels of the manual «низкая»
+const rigLag = () => GW.phase === 'draw' && lvIndex() < GFX_ORDER.indexOf(GFX.rig);   // the relief of the last step down is ready and waits for the bell
+function lvStep(d) {
+  const lighter = d < 0 && rigLag();   // still too slow: take it now, not one more level
+  if (d < 0 && !lighter && G.real - DR.lvUp < LV.trial) DR.lvStop = true;
+  DR[d < 0 ? 'lastDown' : 'lvUp'] = G.real; DR.slow = DR.bad = DR.good = DR.fine = 0; DR.wait = 2;
+  if (lighter) { GW.now = true; return; }
+  gfxAuto(GFX_ORDER[lvIndex() + d]);
+}
+/* → true while the question «is the screen itself at 30 Hz?» is open or answered with yes; asked before anything is lowered */
+function capAsk() {
+  if (DR.cap30 || DR.probe) return true;
+  if (DR.n30 < HZ30.share || DR.cpu > HZ30.cpu || G.real - DR.asked < HZ30.again) return false;
+  DR.asked = G.real; DR.probe = { t: 0, n: 0, hit: 0, qH }; qH = Math.round(qH / 2); applyRes(); return true;
+}
+function capTick(dt) {
+  const p = DR.probe; p.t += dt; if (p.t < HZ30.settle) return;
+  p.n++; if (Math.abs(dt - 1 / 30) < HZ30.tol) p.hit++;
+  if (p.t >= HZ30.settle + HZ30.look) capEnd(p.hit / p.n >= HZ30.share);
+}
+function capEnd(yes) { DR.cap30 = yes; qH = DR.probe.qH; DR.probe = null; applyRes(); DR.slow = DR.bad = DR.acc = DR.n = DR.hit30 = 0; DR.wait = 0.5; }
 function resTick(dt) {
+  gfxWarmTick();
+  if (DR.probe && G.state === 'menu') capEnd(false);
   if (GFX.set !== 'auto' || G.state === 'menu' || dt > 0.25 || dt <= 0 || document.hidden) return;
-  /* Stage 2 (#47): 5 s in a row below 40 fps → step the whole preset down once (a cooldown stops it cascading in one stall).
-     A preset the user picked in settings is never touched — this whole function is skipped above when GFX.set !== 'auto'. */
+  if (DR.probe) return capTick(dt);
   if (dt > 1 / 40) DR.slow += dt; else DR.slow = 0;
-  if (DR.slow >= 5 && G.real - DR.lastDown > 8) {
-    DR.slow = 0; DR.lastDown = G.real;
-    const li = GFX_ORDER.indexOf(GFX.level);
-    if (li > 0) { applyGfx(GFX_ORDER[li - 1]); DR.wait = 2; try { localStorage.setItem('bx_gfx_auto', GFX.level); } catch (_) {} }
-  }
-  if (DR.wait > 0) { DR.wait -= dt; return; }   // just changed something: let the shaders compile and the frame time settle
-  DR.acc += dt; DR.n++; if (DR.acc < 1) return;
-  const avg = DR.acc / DR.n; DR.acc = DR.n = 0;
+  if (Math.abs(dt - 1 / 30) < HZ30.tol) DR.hit30++;
+  DR.acc += dt; DR.n++;
+  if (DR.wait > 0 || GW.phase === 'compile') { DR.wait -= dt; DR.acc = DR.n = DR.hit30 = 0; return; }   // just changed something: let the frame time settle
+  if (DR.acc < 1) return;
+  const avg = DR.acc / DR.n; DR.n30 = DR.hit30 / DR.n; DR.cpu = PERF.last ? PERF.last.anim + PERF.last.phys + PERF.last.fx + PERF.last.misc + PERF.last.render : 0; DR.acc = DR.n = DR.hit30 = 0;
+  if (DR.cap30) { if (avg < 1 / 45) DR.cap30 = false; else if (avg < 1 / 27) { DR.slow = DR.bad = 0; return; } }
+  if (DR.slow >= 5 && G.real - DR.lastDown > 8 && (lvIndex() > 0 || rigLag())) { if (DR.cap30 || !capAsk()) lvStep(-1); return; }
   if (avg > 1 / 50) {   // hold ≥ 50 fps: 20 ms per frame
-    DR.good = 0; if (++DR.bad < 3) return; DR.bad = 0;
-    const cur = Math.min(qH, resMax()), floor = TOUCH ? Math.max(650, GFX.h*.82) : Math.max(540, GFX.h*.75), li = GFX_ORDER.indexOf(GFX.level);
+    DR.good = DR.fine = 0; if (++DR.bad < 3) return;
+    if (!DR.cap30 && capAsk()) return; DR.bad = 0;
+    const cur = Math.min(qH, resMax()), floor = resFloor(), li = lvIndex();
     if (G.real - DR.lastUp < 15) DR.upNeed = Math.min(DR.upNeed * 2, 48);   // the last step up did not hold
-    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * (TOUCH ? .93 : .87))); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
-    else if (li > 0) { applyGfx(GFX_ORDER[li - 1]); DR.wait = 2; try { localStorage.setItem('bx_gfx_auto', GFX.level); } catch (_) {} }
+    if (cur > floor + 1 && (avg < 0.04 || li === 0)) { qH = Math.max(floor, Math.round(cur * (TOUCH && li > 0 ? 0.93 : 0.87))); applyRes(); DR.wait = 0.5; }   // under 25 fps: straight to the preset
+    else if (li > 0 || rigLag()) lvStep(-1);
   } else if (avg < 1 / 58) {
-    DR.bad = 0; if (++DR.good < DR.upNeed) return; DR.good = 0;
-    const top = resMax(); if (qH < top - 1) { qH = Math.min(top, Math.round(qH / 0.87) + 1); DR.lastUp = G.real; applyRes(); DR.wait = 0.5; }
-  } else { DR.bad = 0; DR.good = 0; }
+    DR.bad = 0; DR.good++; DR.fine++;
+    const top = resMax();
+    if (qH < top - 1) { DR.fine = 0; if (DR.good >= DR.upNeed) { DR.good = 0; qH = Math.min(top, Math.round(qH / 0.87) + 1); DR.lastUp = G.real; applyRes(); DR.wait = 0.5; } }
+    else if (DR.fine >= LV.hold && !DR.lvStop && lvIndex() < GFX_ORDER.indexOf(GFX.detect)) lvStep(1);
+  } else { DR.bad = 0; DR.good = DR.fine = 0; }
 }
 function layout() {
   // a phone held upright gets the stage turned on its side; a computer never does — a tall window gets a 16:9 band instead

@@ -478,7 +478,7 @@ class ShortsCloth {
         const a = tri[t + e], b = tri[t + (e + 1) % 3], c = tri[t + (e + 2) % 3], k = a < b ? a * n + b : b * n + a;
         const o = opp.get(k); if (o === undefined) opp.set(k, c); else if (o !== c) { ca.push(o); cb.push(c); cr.push(-rest[o].distanceTo(rest[c])); }
       } }
-    this.CA = Int32Array.from(ca); this.CB = Int32Array.from(cb); this.CR = Float32Array.from(cr.map(Math.abs)); this.CK = Float32Array.from(cr.map(x => x < 0 ? 0.12 : 1)); this.tri = Int32Array.from(tri);
+    { const L = ca.map((_, i) => i).filter(i => this.inv[ca[i]] + this.inv[cb[i]] > 0), w = i => 1 / (this.inv[ca[i]] + this.inv[cb[i]]); this.CA = Int32Array.from(L, i => ca[i]); this.CB = Int32Array.from(L, i => cb[i]); this.R2 = Float32Array.from(L, i => Math.max(cr[i] * cr[i], 1e-12)); this.CK = Float32Array.from(L, i => (cr[i] < 0 ? 0.4 : 1) * w(i)); this.ne = L.filter(i => cr[i] >= 0).length; this.tri = Int32Array.from(tri); }   // links between two pinned points move nothing: dropped; the bending ones (after the ne edges) are solved once a step at 0.4 = four sweeps at 0.12
     this.pn = new Float32Array(n * 3);
     // render mesh: same triangles/uv, positions written from particles
     const rg = new THREE.BufferGeometry();
@@ -520,17 +520,17 @@ class ShortsCloth {
       p[k] += vx; p[k + 1] += vy + g; p[k + 2] += vz;
       const s = this.pull[i]; p[k] += (t[k] - p[k]) * s; p[k + 1] += (t[k + 1] - p[k + 1]) * s; p[k + 2] += (t[k + 2] - p[k + 2]) * s;
     }
-    const CA = this.CA, CB = this.CB, CR = this.CR, CK = this.CK;
-    for (let it = 0, ni = GFX.simSkip > 1 ? 2 : 4, nl = ni === 4 ? CA.length : (this.ne ?? (this.ne = CK.findIndex(k => k < 1))); it < ni; it++) {   // R-23, low preset: 2 sweeps (was 4 everywhere) over the edge links only (the soft bending links, the second half of the list, are left out) — constrain() still holds every point within maxD of the skinned shape
-      for (let c = 0; c < nl; c++) {
-        const ia = CA[c], ib = CB[c], wa = inv[ia], wb = inv[ib], ws = wa + wb; if (ws === 0) continue;
-        const a = 3 * ia, b = 3 * ib, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], len = Math.sqrt(dx * dx + dy * dy + dz * dz); if (len < 1e-9) continue;
-        const f = (len - CR[c]) / (len * ws) * CK[c];
-        p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa; p[b] -= dx * f * wb; p[b + 1] -= dy * f * wb; p[b + 2] -= dz * f * wb;
+    const CA = this.CA, CB = this.CB, R2 = this.R2, CK = this.CK, low = GFX.simSkip > 1, ni = low ? 2 : 4;   // R-23, low preset: 2 sweeps over the edge links only
+    for (let it = 0; it < ni; it++) {
+      for (let c = 0, nl = it === 0 && !low ? CA.length : this.ne; c < nl; c++) {
+        const ia = CA[c], ib = CB[c], a = 3 * ia, b = 3 * ib, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], r2 = R2[c], d2 = dx * dx + dy * dy + dz * dz;
+        const f = (d2 - r2) / (d2 + r2) * CK[c], fa = f * inv[ia], fb = f * inv[ib];   // (d² − r²) / (d² + r²) ≈ 1 − r / d near the rest length, without the root
+        p[a] += dx * fa; p[a + 1] += dy * fa; p[a + 2] += dz * fa; p[b] -= dx * fb; p[b + 1] -= dy * fb; p[b + 2] -= dz * fb;
       }
-      if (ni === 4 || it === ni - 1) this.constrain();   // R-23: low preset — the reach / leg limits once, after the last sweep
+      if (it & 1) this.constrain();   // the reach / leg limits after every second sweep, the last one included
     }
   }
+
   constrain() {
     const n = this.n, p = this.p, t = this.t, inv = this.inv, md = this.maxD, A = this.segA, B = this.segB;
     for (let i = 0; i < n; i++) {

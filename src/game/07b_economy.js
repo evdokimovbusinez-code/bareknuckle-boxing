@@ -25,7 +25,7 @@ if (!PROF.eco) {
 }
 wearSanitize();
 /* the purse: lines [label, roubles]; `how` = 'dec' | 'ko' | 'tko'; stage = the career step of this fight (before the win is counted) */
-function purse(win, draw, how, stage) {
+function purse(win, draw, how, stage, held) {   // held: a rematch for a belt he already has — pays like a quick fight, no second title
   if (G.mode === 'spar') return { lines: [], total: 0, note: 'Спарринг — без оплаты' };
   if (G.mode === 'story') { const R = (storyCh() || {}).reward || {}, lines = [];   // issue 51: the chapter's own purse (money under the bar counter)
     if (win) { lines.push(['Победа', R.win || 500]); if ((how === 'ko' || how === 'tko') && R.ko) lines.push(['Нокаут', R.ko]); }
@@ -33,7 +33,7 @@ function purse(win, draw, how, stage) {
     return { lines, total: lines.reduce((s, l) => s + l[1], 0), note: win ? '' : 'Никаких денег — ты проиграл' };
   }
   if (G.mode !== 'career' && G.mode !== 'quick') return { lines: [], total: 0 };
-  const car = G.mode === 'career', T = car ? PAY.career : PAY.quick, k = car ? 1 + T.step * stage : PAY_DIFF[G.diff] || 1, r10 = v => Math.round(v * k / 10) * 10, lines = [];
+  const car = G.mode === 'career' && !held, T = car ? PAY.career : PAY.quick, k = car ? 1 + T.step * stage : PAY_DIFF[G.diff] || 1, r10 = v => Math.round(v * k / 10) * 10, lines = [];
   lines.push(['Участие', r10(T.part)]);
   if (win) lines.push(['Победа', r10(T.win)]);
   if (win && how === 'ko') lines.push(['Нокаут', r10(T.ko)]); else if (win && how === 'tko') lines.push(['Остановка боя', r10(T.tko)]);
@@ -44,8 +44,8 @@ function purse(win, draw, how, stage) {
   return { lines, total: lines.reduce((s, l) => s + l[1], 0) };
 }
 // pays it out and returns what to draw: the purse + the items that a career step has just opened
-function payOut(win, draw, how, stage, before) {
-  const p = purse(win, draw, how, stage); PROF.cash += p.total;
+function payOut(win, draw, how, stage, before, held) {
+  const p = purse(win, draw, how, stage, held); PROF.cash += p.total;
   const opened = G.mode === 'career' && win ? Object.values(ITEMS).filter(i => i.reward && i.reward > before && i.reward <= careerWins()) : [];
   p.opened = opened.map(i => i.label + (i.brand ? ' · ' + i.brand : '')); return p;
 }
